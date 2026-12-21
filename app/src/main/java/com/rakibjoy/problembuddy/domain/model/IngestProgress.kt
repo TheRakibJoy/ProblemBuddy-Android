@@ -6,6 +6,7 @@ data class IngestProgress(
     val done: Int,
     val total: Int,
     val phase: Phase,
+    val error: String? = null,
 ) {
     enum class Phase { FETCHING_SUBMISSIONS, WRITING_CORPUS, COMPLETED, FAILED }
 }

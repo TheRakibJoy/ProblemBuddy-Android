@@ -18,4 +18,5 @@ data class ProblemEntity(
     val problemIndex: String,
     val rating: Int?,
     val tags: String,
+    @androidx.room.ColumnInfo(defaultValue = "''") val name: String = "",
 )

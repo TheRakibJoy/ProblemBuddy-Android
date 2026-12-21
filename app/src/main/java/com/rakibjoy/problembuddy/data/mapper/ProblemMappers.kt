@@ -7,7 +7,7 @@ import com.rakibjoy.problembuddy.domain.model.Tier
 fun ProblemEntity.toDomain(): Problem = Problem(
     contestId = contestId,
     problemIndex = problemIndex,
-    name = "",
+    name = name,
     rating = rating,
     tags = tags.split(',')
         .asSequence()
@@ -22,4 +22,5 @@ fun Problem.toEntity(tier: Tier): ProblemEntity = ProblemEntity(
     problemIndex = problemIndex,
     rating = rating,
     tags = tags.joinToString(","),
+    name = name,
 )

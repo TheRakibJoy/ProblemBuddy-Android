@@ -2,16 +2,17 @@ package com.rakibjoy.problembuddy.core.database.dao
 
 import androidx.room.Dao
 import androidx.room.Query
-import androidx.room.Upsert
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import com.rakibjoy.problembuddy.core.database.entity.CounterEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface CounterDao {
-    @Upsert
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(counter: CounterEntity)
 
-    @Upsert
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(counters: List<CounterEntity>)
 
     @Query("SELECT * FROM counters WHERE tier = :tier")

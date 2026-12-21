@@ -2,13 +2,14 @@ package com.rakibjoy.problembuddy.core.database.dao
 
 import androidx.room.Dao
 import androidx.room.Query
-import androidx.room.Upsert
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import com.rakibjoy.problembuddy.core.database.entity.InteractionEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface InteractionDao {
-    @Upsert
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(interaction: InteractionEntity)
 
     @Query("SELECT * FROM interactions WHERE status = :status")
