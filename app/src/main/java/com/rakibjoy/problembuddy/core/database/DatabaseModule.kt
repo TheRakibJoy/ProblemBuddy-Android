@@ -28,7 +28,7 @@ object DatabaseModule {
             context,
             ProblemBuddyDatabase::class.java,
             "problembuddy.db",
-        ).build()
+        ).addMigrations(ProblemBuddyDatabase.UniqueProblems).build()
 
     @Provides
     @Singleton

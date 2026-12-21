@@ -103,4 +103,27 @@ class RecommendScreenTest {
         assertEquals(1, skipped.size)
         assertEquals(problem, skipped.first().problem)
     }
+
+    @Test fun applyRemainsReachableWithManyTopics() {
+        val received = mutableListOf<RecommendIntent>()
+        composeRule.setContent {
+            RecommendScreen(
+                state = RecommendState(loading = false, filterSheetOpen = true,
+                    tags = (1..64).map { "topic $it" }),
+                onIntent = { received += it },
+            )
+        }
+        composeRule.onNodeWithText("Apply").assertIsDisplayed().performClick()
+        assertTrue(received.single() is RecommendIntent.ApplyFilters)
+    }
+
+    @Test fun spoilerFreeModeHidesTagsAndTopicExplanation() {
+        val problem = fixtureProblem(42, 1500, listOf("graphs"))
+        composeRule.setContent {
+            RecommendScreen(RecommendState(loading = false, problems = listOf(problem),
+                reasons = mapOf("42-A" to "graphs · 3 unfinished"), hideTags = true), {})
+        }
+        composeRule.onNodeWithText("graphs", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Bookmark").assertIsDisplayed()
+    }
 }

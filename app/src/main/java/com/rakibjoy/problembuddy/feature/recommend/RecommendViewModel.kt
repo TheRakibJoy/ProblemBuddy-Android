@@ -3,111 +3,93 @@ package com.rakibjoy.problembuddy.feature.recommend
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rakibjoy.problembuddy.core.datastore.SettingsStore
-import com.rakibjoy.problembuddy.domain.model.Interaction
-import com.rakibjoy.problembuddy.domain.model.Problem
-import com.rakibjoy.problembuddy.domain.model.Tier
-import com.rakibjoy.problembuddy.domain.repository.InteractionRepository
-import com.rakibjoy.problembuddy.domain.repository.ProblemRepository
+import com.rakibjoy.problembuddy.core.work.RevisionScheduler
+import com.rakibjoy.problembuddy.data.PracticeUpdates
+import com.rakibjoy.problembuddy.domain.model.*
+import com.rakibjoy.problembuddy.domain.repository.LibraryRepository
 import com.rakibjoy.problembuddy.domain.usecase.GetRecommendationsUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
 class RecommendViewModel @Inject constructor(
-    private val getRecommendations: GetRecommendationsUseCase,
-    private val interactionRepository: InteractionRepository,
-    private val problemRepository: ProblemRepository,
-    private val settingsStore: SettingsStore,
+    getRecommendations: GetRecommendationsUseCase,
+    private val library: LibraryRepository,
+    private val codeforces: com.rakibjoy.problembuddy.domain.repository.CodeforcesRepository,
+    private val reminders: RevisionScheduler,
+    private val updates: PracticeUpdates,
+    private val settings: SettingsStore,
 ) : ViewModel() {
-
     private val _state = MutableStateFlow(RecommendState())
-    val state: StateFlow<RecommendState> = _state.asStateFlow()
-
+    val state = _state.asStateFlow()
     private val _effects = Channel<RecommendEffect>(Channel.BUFFERED)
-    val effects: Flow<RecommendEffect> = _effects.receiveAsFlow()
+    val effects = _effects.receiveAsFlow()
+    private val filters = MutableStateFlow(Filters())
 
     init {
+        settings.hideTags.distinctUntilChanged().onEach { v -> _state.update { it.copy(hideTags = v) } }
+            .launchIn(viewModelScope)
+        settings.recsPerLoad.distinctUntilChanged().onEach { v -> filters.update { it.copy(count = v) } }
+            .launchIn(viewModelScope)
+        library.entries().onEach { entries ->
+            _state.update { it.copy(entries = entries.associateBy { e -> e.problem.key }) }
+        }.launchIn(viewModelScope)
         viewModelScope.launch {
-            val recsPerLoad = runCatching { settingsStore.recsPerLoad.first() }.getOrDefault(10)
-            val hasCorpus = runCatching {
-                Tier.entries.sumOf { problemRepository.countByTier(it) } > 0
-            }.getOrDefault(true)
-            _state.update {
-                it.copy(
-                    filters = it.filters.copy(count = recsPerLoad),
-                    hasCorpus = hasCorpus,
+            combine(filters, updates.changes) { f, _ -> f }.collectLatest { f ->
+                _state.update { it.copy(loading = true, error = null, filters = f) }
+                getRecommendations(f).fold(
+                    onSuccess = { r ->
+                        _state.update { it.copy(loading = false, problems = r.problems, stale = r.stale,
+                            upsolve = r.upsolve, fetchedAtMillis = r.fetchedAt, totalMatching = r.total,
+                            reasons = r.reasons, tags = r.availableTags, hasCorpus = r.librarySize > 0, solvedKeys = r.solved) }
+                        // Fetch unattempted problems separately so a slow problemset never blocks picks.
+                        if (!r.stale && r.recentContests.isNotEmpty()) {
+                            val extra = codeforces.problemset().getOrNull().orEmpty().filter {
+                                it.contestId in r.recentContests && it.key !in r.excluded &&
+                                    (it.rating ?: 0) in (r.rating - 300)..(r.rating + 300) && "*broken" !in it.tags
+                            }
+                            _state.update { current ->
+                                val queue = (r.upsolve + extra).distinctBy { it.key }
+                                    .filter { current.entries[it.key]?.skipped != true }
+                                    .sortedBy { p -> r.recentContests.indexOf(p.contestId).takeIf { it >= 0 } ?: Int.MAX_VALUE }
+                                current.copy(upsolve = queue, reasons = extra.associate { it.key to "From a recent contest" } + r.reasons)
+                            }
+                        }
+                    },
+                    onFailure = { e -> _state.update { it.copy(loading = false, error = e.message ?: "Sync failed") } }
                 )
             }
-            refresh()
         }
+    }
+
+    private fun save(entry: PracticeEntry) = viewModelScope.launch {
+        val old = _state.value.entries[entry.problem.key]
+        library.save(entry)
+        if (old?.reviewAt != entry.reviewAt) reminders.update(entry)
     }
 
     fun onIntent(intent: RecommendIntent) {
         when (intent) {
-            RecommendIntent.Refresh -> viewModelScope.launch { refresh() }
+            RecommendIntent.Refresh -> viewModelScope.launch { updates.refresh() }
+            RecommendIntent.ToggleSpoilers -> viewModelScope.launch { settings.setHideTags(!_state.value.hideTags) }
             RecommendIntent.OpenFilters -> _state.update { it.copy(filterSheetOpen = true) }
             RecommendIntent.CloseFilters -> _state.update { it.copy(filterSheetOpen = false) }
-            is RecommendIntent.ApplyFilters -> viewModelScope.launch {
-                _state.update { it.copy(filters = intent.filters, filterSheetOpen = false) }
-                refresh()
+            is RecommendIntent.ApplyFilters -> {
+                filters.value = intent.filters
+                _state.update { it.copy(filterSheetOpen = false) }
             }
-            is RecommendIntent.MarkSolved -> viewModelScope.launch {
-                recordInteraction(intent.problem, status = Interaction.Status.SOLVED)
-                _state.update { it.copy(problems = it.problems.filterNot { p -> p.sameAs(intent.problem) }) }
-                _effects.send(RecommendEffect.Toast("Marked solved"))
-            }
-            is RecommendIntent.Skip -> viewModelScope.launch {
-                recordInteraction(intent.problem, status = Interaction.Status.NOT_INTERESTED)
-                _state.update { it.copy(problems = it.problems.filterNot { p -> p.sameAs(intent.problem) }) }
-                _effects.send(RecommendEffect.Toast("Skipped"))
-            }
-            is RecommendIntent.OpenUrl -> viewModelScope.launch {
-                val url = "https://codeforces.com/problemset/problem/${intent.problem.contestId}/${intent.problem.problemIndex}"
-                _effects.send(RecommendEffect.OpenUrl(url))
+            is RecommendIntent.Save -> save(intent.entry)
+            is RecommendIntent.OpenUrl -> _effects.trySend(RecommendEffect.OpenUrl(intent.problem.url))
+            is RecommendIntent.MarkSolved, is RecommendIntent.Skip -> {
+                val p = if (intent is RecommendIntent.Skip) intent.problem else (intent as RecommendIntent.MarkSolved).problem
+                val before = _state.value.entries[p.key] ?: PracticeEntry(p)
+                val skip = intent is RecommendIntent.Skip
+                save(if (skip) before.copy(skipped = true) else before.copy(solved = true))
+                _effects.trySend(RecommendEffect.Undo(before, if (skip) "Problem skipped" else "Marked solved"))
             }
         }
     }
-
-    private suspend fun refresh() {
-        _state.update { it.copy(loading = true, error = null) }
-        getRecommendations(_state.value.filters).fold(
-            onSuccess = { result ->
-                _state.update {
-                    it.copy(
-                        loading = false,
-                        problems = result.problems,
-                        stale = result.stale,
-                        error = null,
-                    )
-                }
-            },
-            onFailure = { e ->
-                _state.update { it.copy(loading = false, error = e.message) }
-                _effects.send(RecommendEffect.Toast("Couldn't load: ${e.message}"))
-            },
-        )
-    }
-
-    private suspend fun recordInteraction(problem: Problem, status: Interaction.Status) {
-        val id = problemRepository.findId(problem.contestId, problem.problemIndex) ?: return
-        interactionRepository.upsert(
-            Interaction(
-                problemId = id,
-                status = status,
-                createdAt = System.currentTimeMillis(),
-            ),
-        )
-    }
-
-    private fun Problem.sameAs(other: Problem): Boolean =
-        contestId == other.contestId && problemIndex == other.problemIndex
 }

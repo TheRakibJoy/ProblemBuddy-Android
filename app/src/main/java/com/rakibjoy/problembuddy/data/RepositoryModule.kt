@@ -21,6 +21,7 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class RepositoryModule {
+    @Binds abstract fun bindLibrary(impl: com.rakibjoy.problembuddy.data.repository.LibraryRepositoryImpl): com.rakibjoy.problembuddy.domain.repository.LibraryRepository
 
     @Binds
     @Singleton

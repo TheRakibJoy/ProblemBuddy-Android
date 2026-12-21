@@ -1,6 +1,9 @@
 package com.rakibjoy.problembuddy.feature.onboarding
 
 import android.widget.Toast
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.RepeatMode
@@ -103,7 +106,7 @@ fun OnboardingScreen(
             Column(
                 modifier = Modifier
                     .padding(padding)
-                    .fillMaxSize()
+                    .fillMaxSize().imePadding().verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -118,7 +121,7 @@ fun OnboardingScreen(
                         HeroOrb()
                         Spacer(Modifier.height(Spacing.lg))
                         Text(
-                            text = "welcome to problembuddy",
+                            text = "Find your next problem",
                             style = MaterialTheme.typography.headlineMedium.copy(
                                 fontWeight = FontWeight.Bold,
                             ),
@@ -127,7 +130,7 @@ fun OnboardingScreen(
                         )
                         Spacer(Modifier.height(Spacing.xs))
                         Text(
-                            text = "your personal codeforces coach",
+                            text = "Build a daily plan from your Codeforces history and the people you learn from.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.appExtras.textSecondary,
                             textAlign = TextAlign.Center,
@@ -137,7 +140,7 @@ fun OnboardingScreen(
                         OutlinedTextField(
                             value = state.handleInput,
                             onValueChange = { onIntent(OnboardingIntent.HandleChanged(it)) },
-                            label = { Text("codeforces handle") },
+                            label = { Text("Your Codeforces handle") },
                             singleLine = true,
                             shape = RoundedCornerShape(10.dp),
                             leadingIcon = {
@@ -174,7 +177,7 @@ fun OnboardingScreen(
                                 )
                             } else {
                                 Text(
-                                    text = "continue \u2192",
+                                    text = "Build my plan \u2192",
                                     style = MaterialTheme.typography.labelLarge.copy(
                                         fontWeight = FontWeight.SemiBold,
                                     ),
@@ -184,10 +187,10 @@ fun OnboardingScreen(
                     }
                 }
 
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.height(28.dp))
 
                 Text(
-                    text = "we'll fetch your profile from codeforces.",
+                    text = "Public profile only. Your practice data stays on this device.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.appExtras.textTertiary,
                     textAlign = TextAlign.Center,

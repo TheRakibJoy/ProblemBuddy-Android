@@ -10,3 +10,6 @@ data class ProblemDto(
     val rating: Int? = null,
     val tags: List<String> = emptyList(),
 )
+
+@Serializable
+data class ProblemSetDto(val problems: List<ProblemDto>)

@@ -73,5 +73,5 @@ fun SubmissionDto.toDomain(): Submission = Submission(
     verdict = verdict,
     creationTimeSeconds = creationTimeSeconds,
     programmingLanguage = programmingLanguage,
-    participantType = participantType,
+    participantType = author?.participantType ?: participantType,
 )

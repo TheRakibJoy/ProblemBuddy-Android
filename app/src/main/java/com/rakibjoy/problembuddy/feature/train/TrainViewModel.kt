@@ -28,6 +28,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class TrainViewModel @Inject constructor(
+    private val library: com.rakibjoy.problembuddy.domain.repository.LibraryRepository,
     private val codeforces: CodeforcesRepository,
     private val trainingJobRepository: TrainingJobRepository,
     private val ingestScheduler: IngestScheduler,
@@ -85,7 +86,8 @@ class TrainViewModel @Inject constructor(
             combine(
                 handleRepository.observeAll(),
                 trainingJobRepository.observeAll(),
-            ) { handles, jobs ->
+                library.contributions(),
+            ) { handles, jobs, contributions ->
                 val latestByHandle = jobs.groupBy { it.handle }
                     .mapValues { (_, list) -> list.maxByOrNull { it.updatedAt } }
                 handles.map { handleName ->
@@ -94,7 +96,7 @@ class TrainViewModel @Inject constructor(
                         handle = handleName,
                         lastRunAtMillis = latest?.updatedAt,
                         lastStatus = latest?.status,
-                        problemsAddedApprox = null,
+                        problemsAddedApprox = contributions[handleName],
                     )
                 }.sortedByDescending { it.lastRunAtMillis ?: 0 }
             }.collect { items ->
@@ -160,11 +162,15 @@ class TrainViewModel @Inject constructor(
         val current = _state.value
         if (!current.startEnabled) return
         ingestScheduler.enqueue(listOf(current.handleInput.trim()))
-        viewModelScope.launch { _effects.send(TrainEffect.ShowToast("Training started")) }
+        viewModelScope.launch { _effects.send(TrainEffect.ShowToast("Sync started")) }
     }
 
     private fun onCancelClicked() {
-        ingestScheduler.cancel()
+        val job = _state.value.activeJob ?: return
+        viewModelScope.launch {
+            ingestScheduler.cancelAndAwait()
+            trainingJobRepository.upsert(job.copy(status = TrainingJob.Status.FAILED, error = "Sync canceled"))
+        }
         viewModelScope.launch { _effects.send(TrainEffect.ShowToast("Canceled")) }
     }
 
@@ -174,7 +180,7 @@ class TrainViewModel @Inject constructor(
             active.status == TrainingJob.Status.SUCCESS ||
             active.status == TrainingJob.Status.FAILED
         if (!idle) {
-            viewModelScope.launch { _effects.send(TrainEffect.ShowToast("Finish the current training first")) }
+            viewModelScope.launch { _effects.send(TrainEffect.ShowToast("Finish the current sync first")) }
             return
         }
         ingestScheduler.enqueue(listOf(handle))
@@ -183,11 +189,9 @@ class TrainViewModel @Inject constructor(
 
     private fun onRemove(handle: String) {
         viewModelScope.launch {
-            // We don't have a per-handle DELETE on HandleRepository yet — so we
-            // clear the training-job trace for this handle and leave the handle
-            // row untouched. The row will disappear once the user resets the corpus.
-            trainingJobRepository.deleteByHandle(handle)
-            _effects.send(TrainEffect.ShowToast("Cleared history for $handle"))
+            library.remove(handle)
+            refreshPerTierCounts()
+            _effects.send(TrainEffect.ShowToast("Removed $handle"))
         }
     }
 

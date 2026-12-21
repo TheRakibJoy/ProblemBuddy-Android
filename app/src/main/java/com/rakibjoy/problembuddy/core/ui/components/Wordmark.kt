@@ -34,8 +34,8 @@ fun Wordmark(modifier: Modifier = Modifier) {
     val onSurface = MaterialTheme.colorScheme.onSurface
     val violet = MaterialTheme.appExtras.accentVioletSoft
     val text = buildAnnotatedString {
-        withStyle(SpanStyle(color = onSurface)) { append("problem") }
-        withStyle(SpanStyle(color = violet)) { append("buddy") }
+        withStyle(SpanStyle(color = onSurface)) { append("Problem") }
+        withStyle(SpanStyle(color = violet)) { append("Buddy") }
     }
     Row(
         modifier = modifier,
@@ -46,14 +46,14 @@ fun Wordmark(modifier: Modifier = Modifier) {
         Image(
             painter = painterResource(R.drawable.ic_launcher_foreground),
             contentDescription = null,
-            modifier = Modifier.size(28.dp),
+            modifier = Modifier.size(34.dp),
         )
         Spacer(Modifier.width(4.dp))
         Text(
             text = text,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 15.sp,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Bold,
+            fontSize = 19.sp,
             letterSpacing = (-0.45).sp, // ≈ -0.03em @ 15sp
         )
     }

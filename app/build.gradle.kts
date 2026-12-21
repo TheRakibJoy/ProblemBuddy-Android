@@ -8,6 +8,12 @@ plugins {
     alias(libs.plugins.android.junit5)
 }
 
+val keyDir = file(System.getProperty("user.home") + "/.android/problembuddy")
+val releaseKey = System.getenv("PB_KEYSTORE")?.let { file(it) } ?: keyDir.resolve("release.p12")
+val releaseSecret = System.getenv("PB_KEY_PASSWORD")
+    ?: keyDir.resolve("password").takeIf { it.isFile }?.readText()?.trim()
+val companionInstall = providers.gradleProperty("sideBySide").isPresent
+
 android {
     namespace = "com.rakibjoy.problembuddy"
     compileSdk = 35
@@ -16,8 +22,10 @@ android {
         applicationId = "com.rakibjoy.problembuddy"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
+        if (companionInstall) applicationIdSuffix = ".v2"
+        manifestPlaceholders["appLabel"] = if (companionInstall) "ProblemBuddy 2" else "@string/app_name"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -25,11 +33,23 @@ android {
         }
     }
 
+    signingConfigs {
+        if (releaseKey.isFile && !releaseSecret.isNullOrEmpty()) {
+            create("distribution") {
+                storeFile = releaseKey
+                storePassword = releaseSecret
+                keyAlias = System.getenv("PB_KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "problembuddy"
+                keyPassword = System.getenv("PB_ALIAS_PASSWORD")?.takeIf { it.isNotEmpty() } ?: releaseSecret
+                storeType = "PKCS12"
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("distribution")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
