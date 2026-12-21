@@ -28,120 +28,44 @@ class IngestWorker @AssistedInject constructor(
     private val trainingJobRepo: TrainingJobRepository,
 ) : CoroutineWorker(context, params) {
 
+    // On API 26–30 expedited work requests this before doWork starts.
+    override suspend fun getForegroundInfo(): ForegroundInfo =
+        createForegroundInfo("Syncing mentor")
+
     override suspend fun doWork(): Result {
         val raw = inputData.getString(KEY_HANDLES).orEmpty()
         val handles = raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
         if (handles.isEmpty()) return Result.failure()
 
-        setForeground(createForegroundInfo("Starting training for ${handles.first()}"))
-
-        var currentJobId = 0L
-        currentJobId = trainingJobRepo.upsert(
-            TrainingJob(
-                id = currentJobId,
-                handle = handles.first(),
-                status = TrainingJob.Status.RUNNING,
-                currentTier = null,
-                done = 0,
-                total = 0,
-                error = null,
-                updatedAt = System.currentTimeMillis(),
-            ),
-        )
-
+        val handle = handles.singleOrNull() ?: return Result.failure()
+        var jobId = 0L
+        suspend fun record(status: TrainingJob.Status, done: Int = 0, total: Int = 0, error: String? = null) {
+            val id = trainingJobRepo.upsert(
+                TrainingJob(jobId, handle, status, null, done, total, error, System.currentTimeMillis())
+            )
+            // Room returns -1 for updates. Keep the original inserted id.
+            if (jobId == 0L) jobId = id
+        }
         return try {
-            var failed = false
-
+            setForeground(createForegroundInfo("Syncing $handle"))
+            var success = false
             useCase(handles).collect { progress ->
                 when (progress.phase) {
-                    IngestProgress.Phase.FETCHING_SUBMISSIONS -> {
-                        setForeground(createForegroundInfo("Fetching submissions for ${progress.handle}"))
-                        currentJobId = trainingJobRepo.upsert(
-                            TrainingJob(
-                                id = currentJobId,
-                                handle = progress.handle,
-                                status = TrainingJob.Status.RUNNING,
-                                currentTier = progress.tier,
-                                done = progress.done,
-                                total = progress.total,
-                                error = null,
-                                updatedAt = System.currentTimeMillis(),
-                            ),
-                        )
-                    }
-
-                    IngestProgress.Phase.WRITING_CORPUS -> {
-                        val tierLabel = progress.tier?.label ?: "corpus"
-                        setForeground(
-                            createForegroundInfo(
-                                "Writing $tierLabel (${progress.done}/${progress.total})",
-                            ),
-                        )
-                        currentJobId = trainingJobRepo.upsert(
-                            TrainingJob(
-                                id = currentJobId,
-                                handle = progress.handle,
-                                status = TrainingJob.Status.RUNNING,
-                                currentTier = progress.tier,
-                                done = progress.done,
-                                total = progress.total,
-                                error = null,
-                                updatedAt = System.currentTimeMillis(),
-                            ),
-                        )
-                    }
-
-                    IngestProgress.Phase.FAILED -> {
-                        currentJobId = trainingJobRepo.upsert(
-                            TrainingJob(
-                                id = currentJobId,
-                                handle = progress.handle,
-                                status = TrainingJob.Status.FAILED,
-                                currentTier = progress.tier,
-                                done = progress.done,
-                                total = progress.total,
-                                error = "Failed to fetch submissions for ${progress.handle}",
-                                updatedAt = System.currentTimeMillis(),
-                            ),
-                        )
-                        failed = true
-                    }
-
+                    IngestProgress.Phase.FETCHING_SUBMISSIONS -> record(TrainingJob.Status.RUNNING)
+                    IngestProgress.Phase.WRITING_CORPUS ->
+                        record(TrainingJob.Status.RUNNING, total = progress.total)
+                    IngestProgress.Phase.FAILED -> record(TrainingJob.Status.FAILED, error = progress.error)
                     IngestProgress.Phase.COMPLETED -> {
-                        currentJobId = trainingJobRepo.upsert(
-                            TrainingJob(
-                                id = currentJobId,
-                                handle = progress.handle,
-                                status = TrainingJob.Status.SUCCESS,
-                                currentTier = progress.tier,
-                                done = progress.total,
-                                total = progress.total,
-                                error = null,
-                                updatedAt = System.currentTimeMillis(),
-                            ),
-                        )
-                        // success; loop ends naturally
+                        record(TrainingJob.Status.SUCCESS, progress.done, progress.total)
+                        success = true
                     }
                 }
             }
-
-            when {
-                failed -> Result.failure()
-                else -> Result.success()
-            }
-        } catch (t: Throwable) {
-            trainingJobRepo.upsert(
-                TrainingJob(
-                    id = currentJobId,
-                    handle = handles.first(),
-                    status = TrainingJob.Status.FAILED,
-                    currentTier = null,
-                    done = 0,
-                    total = 0,
-                    error = t.message ?: t.javaClass.simpleName,
-                    updatedAt = System.currentTimeMillis(),
-                ),
-            )
+            if (success) Result.success() else Result.failure()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            record(TrainingJob.Status.FAILED, error = e.message ?: "Could not sync mentor")
             Result.failure()
         }
     }
@@ -149,7 +73,7 @@ class IngestWorker @AssistedInject constructor(
     private fun createForegroundInfo(text: String): ForegroundInfo {
         ensureChannel()
         val notification: Notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-            .setContentTitle("ProblemBuddy training")
+            .setContentTitle("ProblemBuddy mentors")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setOngoing(true)
@@ -173,7 +97,7 @@ class IngestWorker @AssistedInject constructor(
                     "Ingest",
                     NotificationManager.IMPORTANCE_LOW,
                 ).apply {
-                    description = "Progress for corpus ingestion"
+                    description = "Mentor sync progress"
                 }
                 manager.createNotificationChannel(channel)
             }

@@ -51,12 +51,13 @@ fun TabsRow(
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
+                        .weight(1f)
                         .clickable { onSelect(i) }
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                        .padding(horizontal = 2.dp, vertical = 12.dp),
                 ) {
                     Text(
                         text = label.uppercase(),
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         letterSpacing = 0.5.sp, // 0.05em @ 10sp
                         color = if (selected) violet else extras.textTertiary,
                         style = MaterialTheme.typography.labelMedium,

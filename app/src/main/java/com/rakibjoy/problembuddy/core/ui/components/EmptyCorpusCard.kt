@@ -37,9 +37,9 @@ fun EmptyCorpusCard(
     ) {
         EmptyStateIllustration(
             icon = Icons.Default.CloudOff,
-            title = "No corpus yet",
-            subtitle = "Run training to build your recommendation pool.",
-            actionLabel = "Start training",
+            title = "Choose your first mentor",
+            subtitle = "Import a mentor’s rated solves to start practicing.",
+            actionLabel = "Explore mentors",
             onAction = onTrainClicked,
             modifier = Modifier.padding(horizontal = Spacing.sm),
         )

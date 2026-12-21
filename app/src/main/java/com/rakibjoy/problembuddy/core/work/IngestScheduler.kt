@@ -22,8 +22,10 @@ class IngestScheduler @Inject constructor(
         WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_NAME, ExistingWorkPolicy.KEEP, request)
     }
 
-    fun cancel() {
-        WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_NAME)
+    suspend fun cancelAndAwait() {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_NAME).result.get()
+        }
     }
 
     companion object {

@@ -8,7 +8,7 @@ import androidx.room.PrimaryKey
     tableName = "problems",
     indices = [
         Index(value = ["tier", "rating"]),
-        Index(value = ["tier", "contestId", "problemIndex"], unique = true),
+        Index(value = ["contestId", "problemIndex"], unique = true),
     ],
 )
 data class ProblemEntity(
@@ -18,4 +18,5 @@ data class ProblemEntity(
     val problemIndex: String,
     val rating: Int?,
     val tags: String,
+    @androidx.room.ColumnInfo(defaultValue = "''") val name: String = "",
 )

@@ -22,6 +22,9 @@ interface CodeforcesApi {
         @Query("count") count: Int,
     ): CfEnvelope<List<SubmissionDto>>
 
+    @GET("problemset.problems")
+    suspend fun problemset(): CfEnvelope<com.rakibjoy.problembuddy.core.network.dto.ProblemSetDto>
+
     @GET("contest.list")
     suspend fun contestList(@Query("gym") gym: Boolean = false): CfEnvelope<List<ContestDto>>
 }

@@ -43,3 +43,6 @@
 # ---------- WorkManager / Hilt Worker ----------
 # Hilt auto-generates @AssistedInject factories; keep the worker so it's reachable by name.
 -keep class com.rakibjoy.problembuddy.core.work.IngestWorker { *; }
+
+-keep class com.rakibjoy.problembuddy.core.work.DailyProblemWorker { *; }
+-keep class com.rakibjoy.problembuddy.core.work.RevisionWorker { *; }

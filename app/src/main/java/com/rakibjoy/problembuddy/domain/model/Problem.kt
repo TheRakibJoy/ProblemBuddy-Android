@@ -6,4 +6,5 @@ data class Problem(
     val name: String,
     val rating: Int?,
     val tags: List<String>,
+    val mentors: List<String> = emptyList(),
 )

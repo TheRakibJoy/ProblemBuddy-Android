@@ -22,7 +22,10 @@ data class ProfileState(
     val compareError: String? = null,
 )
 
-data class WeakTagStat(val tag: String, val coverage: Float)
+data class WeakTagStat(
+    val tag: String, val coverage: Float,
+    val covered: Int = 0, val available: Int = 0, val unfinished: Int = 0,
+)
 
 /**
  * Activity-tab payload. Wraps heatmap cells, streaks, and rich activity-history features
@@ -65,7 +68,7 @@ data class ActivityStats(
             "graphs",
             "math",
             "strings",
-            "ds",
+            "data structures",
             "greedy",
             "constructive algorithms",
             "implementation",

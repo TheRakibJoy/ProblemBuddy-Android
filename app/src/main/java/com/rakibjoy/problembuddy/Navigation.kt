@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -83,7 +84,7 @@ fun ProblemBuddyNavHost(
 
     Scaffold(
         bottomBar = {
-            AppBottomBar(
+            if (navEnabled && currentDestination != null) AppBottomBar(
                 selected = selectedTab,
                 enabled = navEnabled,
                 onSelect = { dest ->
@@ -102,7 +103,7 @@ fun ProblemBuddyNavHost(
         NavHost(
             navController = navController,
             startDestination = startDestination,
-            modifier = Modifier.padding(padding),
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
         ) {
             composable<Onboarding>(
                 enterTransition = { fadeIn(tween(ENTER_MS)) + slideIntoContainer(SlideDirection.Start, tween(ENTER_MS)) },
@@ -164,7 +165,15 @@ fun ProblemBuddyNavHost(
                 exitTransition = { fadeOut(tween(EXIT_MS)) + slideOutOfContainer(SlideDirection.Start, tween(ENTER_MS)) },
                 popEnterTransition = { fadeIn(tween(ENTER_MS)) + slideIntoContainer(SlideDirection.End, tween(ENTER_MS)) },
                 popExitTransition = { fadeOut(tween(EXIT_MS)) + slideOutOfContainer(SlideDirection.End, tween(ENTER_MS)) },
-            ) { TrainScreen() }
+            ) {
+                TrainScreen(onPractice = {
+                    navController.navigate(Recommend) {
+                        popUpTo(Home) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                })
+            }
             composable<Profile>(
                 enterTransition = { fadeIn(tween(ENTER_MS)) + slideIntoContainer(SlideDirection.Start, tween(ENTER_MS)) },
                 exitTransition = { fadeOut(tween(EXIT_MS)) + slideOutOfContainer(SlideDirection.Start, tween(ENTER_MS)) },
