@@ -12,7 +12,7 @@ Choose Codeforces users you admire and build a daily practice plan from the prob
 
 ## Practice
 
-- **Daily plan** can include a warm-up, two focus problems, a challenge and a retry. A slot stays empty when no suitable problem is available. Selections persist for the local day at the same handle, target and difficulty. Completed picks stay checked. The daily notification uses the next incomplete pick.
+- **Daily plan** can include a warm-up, two focus problems, a challenge and a retry. A slot stays empty when no suitable problem is available. Selections persist for the local day at the same handle, target and difficulty. Completed picks stay checked. Home and the daily notification skip picks awaiting a verdict. The original slot stays in the plan while Codeforces judges the submission.
 - **Picks** default to 100 below through 200 above your current rating plus the difficulty offset. Unrated users start at 800. Explicit bounds can cross rank boundaries. The focus filter limits picks to highly ranked topics with library coverage. Ranking considers recent failures, wrong attempts before acceptance, time since practice, mentor overlap and proximity to the target difficulty. This is a heuristic and does not predict rating gains.
 - **Upsolve** includes unfinished attempts, plus missed problems within 300 rating points from up to five recent contests with contestant submissions. The Codeforces problem set supplements the mentor library when available. Newly published problems may lack ratings.
 - **Saved** keeps bookmarks, lists, notes, revision dates and locally marked solves. Use the three-dot menu to edit them. The check button affects local recommendations only. Weekly progress counts first Codeforces acceptances over the last seven local dates.
@@ -24,7 +24,7 @@ The [downloads branch](../../tree/downloads) contains the most recently publishe
 
 Version 1.0 releases used debug certificates. A 2.0 APK signed with a different certificate cannot replace them in place. **Keep your previous installation if you need its local data.** A side-by-side build uses the separate package `com.rakibjoy.problembuddy.v2` with its own local storage. Enter the same handle and sync your mentors again. Notes and preferences do not transfer between packages.
 
-For compatible, same-key upgrades, Room migrates the v4 database to v5. Previous skips, bookmarks and local solves are preserved. Re-sync all existing mentors to fill in titles and mentor attribution, which v1 did not store.
+For compatible, same-key upgrades, Room migrates the v4 database through v5 to v6 and combines rows for problems whose ratings crossed tier boundaries. Previous skips, bookmarks and local solves are preserved. Re-sync all existing mentors to fill in titles and mentor attribution, which v1 did not store.
 
 ## Development
 
@@ -50,7 +50,7 @@ Kotlin, Jetpack Compose, Hilt, Room, DataStore, WorkManager, Retrofit and corout
 
 | Area | Entry points |
 | --- | --- |
-| Submission sync | `CodeforcesRepositoryImpl` merges overlapping pages by ID, refreshing pending verdicts. The newest persisted row acts as the checkpoint. Room stores the snapshot atomically in chunks. |
+| Submission sync | `CodeforcesRepositoryImpl` merges overlapping pages by ID, refreshing pending verdicts. A full refresh repairs legacy caches. Later syncs check the newest persisted row and any older pending verdicts. Room stores the snapshot atomically in chunks. |
 | Library | `LibraryRepositoryImpl` stores one problem per contest and index with separate mentor links. Re-syncing and deleting mentors rebuilds counts transactionally. |
 | Coaching | `PracticeCoach` calculates coverage and practice signals. `GetRecommendationsUseCase` builds the plan and ranks candidates. |
 | Practice data | `PracticeDao` stores personal entries separately from the imported library. Library reset preserves these entries. |
@@ -60,9 +60,9 @@ The [original implementation plan](app/Implementation%20Plan.md) documents the 1
 
 ### Reviews and CI
 
-Open a feature branch and PR against `main`. Android CI builds debug, runs JVM tests and lint, compiles Android tests and runs them on API 34. Check both jobs before merging.
+Open a feature branch and PR against `dev`. Promote reviewed changes from `dev` to `main` in a separate PR. Android CI builds debug, runs JVM tests and lint, compiles Android tests and runs them on API 34. Check both jobs before merging.
 
-After successful CI on a push to `main`, the publish workflow requires the GitHub Actions secrets `PB_KEYSTORE_BASE64` and `PB_KEY_PASSWORD`. The optional alias variables above can also be supplied as secrets. The workflow publishes the signed APK on the orphan `downloads` branch. PR workflows do not receive the release signing key.
+After successful CI on a push to `main`, the publish workflow checks the GitHub Actions secrets `PB_KEYSTORE_BASE64` and `PB_KEY_PASSWORD`. With both absent it skips publication and keeps the last download. A partial configuration fails the check. Only the latest main revision can publish. The optional alias variables above can also be supplied as secrets. The workflow publishes the signed APK on the orphan `downloads` branch. PR workflows do not receive the release signing key.
 
 ## Privacy and credits
 

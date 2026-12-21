@@ -6,19 +6,52 @@ on:
     types: [completed]
     branches: [main]
 
-concurrency:
-  group: publish-apk
-  cancel-in-progress: true
-
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build-and-publish:
+  preflight:
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      publish: ${{ steps.check.outputs.publish }}
+    steps:
+      - name: Check signing configuration and main revision
+        id: check
+        env:
+          HAS_KEY: ${{ secrets.PB_KEYSTORE_BASE64 != '' }}
+          HAS_PASSWORD: ${{ secrets.PB_KEY_PASSWORD != '' }}
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$HAS_KEY" == false && "$HAS_PASSWORD" == false ]]; then
+            echo "::notice::APK signing is not configured. Leaving downloads unchanged."
+            exit 0
+          fi
+          if [[ "$HAS_KEY" != true || "$HAS_PASSWORD" != true ]]; then
+            echo "::error::APK signing requires both PB_KEYSTORE_BASE64 and PB_KEY_PASSWORD."
+            exit 1
+          fi
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          if [[ "$latest" != "$SOURCE_SHA" ]]; then
+            echo "::notice::A newer main revision exists. Skipping this build."
+            exit 0
+          fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+
+  build-and-publish:
+    needs: preflight
+    if: needs.preflight.outputs.publish == 'true'
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-apk
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -98,8 +131,9 @@ jobs:
       - name: Push to downloads branch
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          set -eu
+          set -euo pipefail
           # Build a completely clean orphan tree in a scratch worktree so we
           # can't accidentally capture build intermediates.
           SCRATCH="$(mktemp -d)"
@@ -108,9 +142,16 @@ jobs:
           git init -q -b downloads
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          gh auth setup-git
 
           # Explicit, narrow add — never `-A` here.
           git add ProblemBuddy-*.apk README.md
-          git commit -q -m "Publish APK ${{ github.event.workflow_run.head_sha }}"
-          git push --force origin downloads
+          git commit -q -m "Publish APK $SOURCE_SHA"
+          previous="$(git ls-remote origin refs/heads/downloads | cut -f1)"
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          if [[ "$latest" != "$SOURCE_SHA" ]]; then
+            echo "::notice::Main advanced during the build. Leaving downloads unchanged."
+            exit 0
+          fi
+          git push --force-with-lease="refs/heads/downloads:$previous" origin downloads
