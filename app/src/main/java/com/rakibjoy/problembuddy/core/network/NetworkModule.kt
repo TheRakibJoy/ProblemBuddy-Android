@@ -36,7 +36,7 @@ object NetworkModule {
             .writeTimeout(15, TimeUnit.SECONDS)
         if (BuildConfig.DEBUG) {
             val logging = HttpLoggingInterceptor().apply {
-                level = HttpLoggingInterceptor.Level.BODY
+                level = HttpLoggingInterceptor.Level.BASIC
             }
             builder.addInterceptor(logging)
         }

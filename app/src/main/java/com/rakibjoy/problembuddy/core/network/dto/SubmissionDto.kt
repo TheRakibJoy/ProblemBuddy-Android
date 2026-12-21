@@ -10,4 +10,10 @@ data class SubmissionDto(
     val creationTimeSeconds: Long,
     val programmingLanguage: String? = null,
     val participantType: String? = null,
+    val author: PartyDto? = null,
+)
+
+@Serializable
+data class PartyDto(
+    val participantType: String? = null,
 )

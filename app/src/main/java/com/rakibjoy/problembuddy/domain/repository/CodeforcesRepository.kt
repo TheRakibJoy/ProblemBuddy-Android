@@ -7,6 +7,8 @@ import com.rakibjoy.problembuddy.domain.model.UpcomingContest
 import com.rakibjoy.problembuddy.domain.model.UserInfo
 
 interface CodeforcesRepository {
+    suspend fun clear()
+    suspend fun invalidateHistory()
     suspend fun userInfo(handle: String): Result<UserInfo>
     suspend fun userRating(handle: String): Result<List<RatingChange>>
     suspend fun userStatus(handle: String, from: Int, count: Int): Result<List<Submission>>
