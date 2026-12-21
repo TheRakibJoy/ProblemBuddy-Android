@@ -7,4 +7,9 @@
 /captures
 .externalNativeBuild
 .cxx
-local.propertiesapp/google-services.json
+app/google-services.json
+
+*.keystore
+*.p12
+*.jks
+.kotlin/
