@@ -23,7 +23,7 @@ class DailyProblemWorker @AssistedInject constructor(
         if (!settings.dailyNotificationEnabled.first()) return Result.success()
         val result = getRecommendations(Filters()).getOrNull()
             ?: return if (runAttemptCount < 3) Result.retry() else Result.failure()
-        val next = result.plan.firstOrNull { !it.complete } ?: return Result.success()
+        val next = result.nextPick ?: return Result.success()
         if (settings.dailyNotificationEnabled.first()) notifier.showDailyProblem(next.problem)
         return Result.success()
     }

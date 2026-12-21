@@ -86,11 +86,14 @@ class PracticeCoach(
 fun dailyPlan(
     ranked: List<Problem>, retries: List<Problem>, target: Int,
     previous: List<Pair<String, String>>, known: Map<String, Problem>, solved: Set<String>,
+    pending: Set<String> = emptySet(),
 ): List<Pick> {
     val picks = mutableListOf<Pick>()
     val roles = listOf("Warm-up", "Focus 1", "Focus 2", "Challenge", "Retry")
     val retained = previous.mapNotNull { (role, key) ->
-        known[key]?.let { role to Pick(role, it, key in solved) }
+        // Reserve the slot while Codeforces judges a submission so an acceptance
+        // completes the original pick even after a restart.
+        known[key]?.let { role to Pick(role, it, key in solved, key in pending && key !in solved) }
     }.toMap()
     val used = retained.values.map { it.problem.key }.toMutableSet()
     val retry = retries.firstOrNull { it.key !in used && abs((it.rating ?: target) - target) <= 400 }

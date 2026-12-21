@@ -48,8 +48,10 @@ class GetRecommendationsUseCase @Inject constructor(
         val skipped = entries.filter { it.skipped }.map { it.problem.key }.toSet()
         val pending = status.value.filter { it.verdict == null || it.verdict == "TESTING" }
             .map { it.problem.key }.toSet()
-        val excluded = solved + skipped + pending
-        val available = problems.filter { it.key !in excluded && "*broken" !in it.tags }
+        val broken = (problems.asSequence() + status.value.asSequence().map { it.problem })
+            .filter { "*broken" in it.tags }.map { it.key }.toSet()
+        val excluded = solved + skipped + pending + broken
+        val available = problems.filter { it.key !in excluded }
         val topics = user.topics(problems.filter { (it.rating ?: 0) in (base - 200)..(base + 300) })
         val weak = topics.filter { it.available > 0 && !it.tag.startsWith("*") }.take(10).associateBy { it.tag }
         val scores = topics.associate { it.tag to it.score }
@@ -79,9 +81,9 @@ class GetRecommendationsUseCase @Inject constructor(
                 if ('=' in it) it.substringBefore('=') to it.substringAfter('=') else null
             }
         } else emptyList()
-        val known = (user.attempts.values.map { it.first().problem } + problems)
-            .filter { it.key !in skipped }.associateBy { it.key }
-        val plan = dailyPlan(daily, upsolve.filter { it.key in user.attempts }, base, previous, known, solved)
+        val known = (status.value.asReversed().map { it.problem } + problems)
+            .filter { it.key !in skipped && it.key !in broken }.associateBy { it.key }
+        val plan = dailyPlan(daily, upsolve.filter { it.key in user.attempts }, base, previous, known, solved, pending)
         if (settingsStore.cfHandle.first() == handle) {
             settingsStore.setDailyProblem(stamp, plan.joinToString("|") { "${it.role}=${it.problem.key}" })
         }
@@ -106,6 +108,7 @@ class GetRecommendationsUseCase @Inject constructor(
         val (week, streak, today) = user.activity()
         return RecommendationsResult(shown, profile.stale || status.stale, minOf(profile.fetchedAt, status.fetchedAt),
             matches.size, problems.size, rating, topics, upsolve, plan, solved,
-            problems.flatMap { it.tags }.distinct().sorted(), goal, contests, excluded, reasons, week, streak, today, profile.value)
+            problems.flatMap { it.tags }.distinct().sorted(), goal, contests, excluded, reasons, week, streak,
+            today, profile.value, acceptedCount = user.accepted.size)
     }
 }

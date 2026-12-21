@@ -16,7 +16,12 @@ data class PracticeEntry(
     val saved get() = bookmarked || collection.isNotBlank() || note.isNotBlank() || reviewAt != null
 }
 
-data class Pick(val role: String, val problem: Problem, val complete: Boolean = false)
+data class Pick(
+    val role: String,
+    val problem: Problem,
+    val complete: Boolean = false,
+    val pending: Boolean = false,
+)
 
 data class Topic(
     val tag: String,

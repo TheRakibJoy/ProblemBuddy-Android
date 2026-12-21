@@ -20,4 +20,7 @@ data class RecommendationsResult(
     val streak: Int,
     val todaySolved: Boolean,
     val info: UserInfo,
-)
+    val acceptedCount: Int,
+) {
+    val nextPick get() = plan.firstOrNull { !it.complete && !it.pending }
+}

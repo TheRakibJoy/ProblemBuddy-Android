@@ -7,6 +7,7 @@ import com.rakibjoy.problembuddy.domain.model.PracticeEntry
 import com.rakibjoy.problembuddy.domain.model.Problem
 import com.rakibjoy.problembuddy.domain.model.Submission
 import com.rakibjoy.problembuddy.domain.model.UserInfo
+import com.rakibjoy.problembuddy.domain.model.key
 import com.rakibjoy.problembuddy.domain.repository.CodeforcesRepository
 import com.rakibjoy.problembuddy.domain.repository.LibraryRepository
 import io.mockk.coEvery
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.time.LocalDate
 
 class GetRecommendationsUseCaseTest {
 
@@ -149,6 +151,52 @@ class GetRecommendationsUseCaseTest {
         assertTrue(returned.none { it.contestId == 103 && it.problemIndex == "A" })
         // weakOnly with weak tags including "dp" or "graphs" — every result has at least one
         assertTrue(returned.all { p -> p.tags.any { it == "dp" || it == "graphs" } })
+    }
+
+    @Test
+    fun retainedPicksWaitForVerdictsAndBrokenProblemsStayOutOfEveryQueue() = runTest {
+        every { settingsStore.cfHandle } returns flowOf(handle)
+        every { settingsStore.difficultyOffset } returns flowOf(0)
+        every { settingsStore.dailyProblemDate } returns flowOf("$handle/${LocalDate.now()}/1500/null")
+        every { settingsStore.dailyProblemJson } returns flowOf("Warm-up=100-A|Focus 1=100-B|Retry=101-A")
+        coEvery { codeforces.userInfoWithFallback(handle) } returns Result.success(
+            Fresh(UserInfo(handle, 1500, 1500, null, null), false, 0L))
+        val pending = sub(100, "A", 1400, listOf("dp"), "TESTING")
+        val broken = sub(101, "A", 1500, listOf("*broken"), "WRONG_ANSWER").copy(participantType = "CONTESTANT")
+        val missed = problems[3].copy(tags = listOf("*broken"))
+        coEvery { library.problems() } returns listOf(problems[0], problems[1], problems[2], missed)
+        coEvery { codeforces.userStatusWithFallback(handle, 1, 100_000) } returns Result.success(
+            Fresh(listOf(pending, broken), false, 0L))
+        val testing = useCase(Filters()).getOrThrow()
+        assertTrue(testing.plan.first().pending)
+        assertEquals("100-B", testing.nextPick?.problem?.key)
+        assertEquals(listOf("100-B"), testing.problems.map { it.key })
+        assertTrue(testing.upsolve.isEmpty())
+        assertTrue(testing.plan.none { it.problem.contestId == 101 })
+        coEvery { codeforces.userStatusWithFallback(handle, 1, 100_000) } returns Result.success(
+            Fresh(listOf(pending.copy(verdict = "OK"), broken), false, 0L))
+        val judged = useCase(Filters()).getOrThrow()
+        assertTrue(judged.plan.first().complete)
+        assertEquals(1, judged.acceptedCount)
+        assertEquals("100-B", judged.nextPick?.problem?.key)
+    }
+
+    @Test
+    fun localMarksExcludePicksWithoutInflatingCodeforcesTotals() = runTest {
+        every { settingsStore.cfHandle } returns flowOf(handle)
+        every { settingsStore.difficultyOffset } returns flowOf(0)
+        every { library.entries() } returns flowOf(listOf(PracticeEntry(problems.first(), solved = true)))
+        coEvery { library.problems() } returns problems.take(1)
+        coEvery { codeforces.userInfoWithFallback(handle) } returns Result.success(
+            Fresh(UserInfo(handle, 1500, 1500, null, null), false, 0L))
+        coEvery { codeforces.userStatusWithFallback(handle, 1, 100_000) } returns Result.success(
+            Fresh(emptyList<Submission>(), false, 0L))
+        val result = useCase(Filters()).getOrThrow()
+        assertTrue(result.problems.isEmpty())
+        assertEquals(0, result.acceptedCount)
+        assertEquals(0, result.weekly)
+        assertEquals(setOf("100-A"), result.solved)
+        assertTrue(result.topics.all { it.covered == 0 })
     }
 
     @Test

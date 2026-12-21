@@ -29,7 +29,7 @@ fun HomeScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val open = openLink()
     val data = state.result
-    val next = data?.plan?.firstOrNull { !it.complete }
+    val next = data?.nextPick
     val pending = state.job?.status == TrainingJob.Status.RUNNING
     Column {
         AppTopBar {
@@ -71,6 +71,9 @@ fun HomeScreen(
                 ).joinToString("  ·  ").ifBlank { "Codeforces ${p.contestId}${p.problemIndex}" }
                 CoachCard("${next.role}   /   ${p.rating ?: "Unrated"}   ·   ${p.contestId}${p.problemIndex}",
                     p.title, detail, "Open problem") { open(p.url) }
+            } else if (data?.plan?.any { it.pending } == true) item {
+                CoachCard("Daily plan", "Waiting for a verdict",
+                    "Refresh after Codeforces finishes judging your submission.", "Refresh") { viewModel.refresh() }
             } else if (data != null && data.librarySize > 0) item {
                 val finished = data.plan.isNotEmpty()
                 CoachCard("Daily plan", if (finished) "Plan complete" else "No picks in range",
@@ -82,7 +85,7 @@ fun HomeScreen(
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Stat("Rating", data.info.rating?.toString() ?: "—", state.delta)
-                        Stat("Solved", data.solved.size.toString())
+                        Stat("Solved", data.acceptedCount.toString())
                         Stat("Day streak", data.streak.toString())
                     }
                 }
@@ -170,10 +173,12 @@ private fun Stat(label: String, value: String, delta: Int? = null) {
 private fun PlanRow(pick: Pick, onOpen: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Icon(if (pick.complete) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+        if (pick.pending) Icon(Icons.Outlined.Schedule, "Judging", tint = MaterialTheme.colorScheme.primary)
+        else Icon(if (pick.complete) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
             if (pick.complete) "Completed" else "To do", tint = MaterialTheme.colorScheme.primary)
         Column(Modifier.weight(1f)) {
-            Text("${pick.role}  ·  ${pick.problem.rating ?: "Unrated"}", color = MaterialTheme.appExtras.textSecondary,
+            val label = if (pick.pending) "Judging" else pick.problem.rating?.toString() ?: "Unrated"
+            Text("${pick.role}  ·  $label", color = MaterialTheme.appExtras.textSecondary,
                 style = MaterialTheme.typography.labelMedium)
             Text(pick.problem.title, style = MaterialTheme.typography.titleLarge)
         }

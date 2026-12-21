@@ -134,7 +134,7 @@ class ProfileViewModel @Inject constructor(
                 val pool = problems.filter { (it.rating ?: 0) in (target - 200)..(target + 300) }
                 val weakTags = coach.topics(pool.ifEmpty { problems }).filter { it.available > 0 }
                     .take(10).map { WeakTagStat(it.tag, it.coverage, it.covered, it.available, it.unfinished) }
-                val solved = coach.accepted.keys + library.entries().first().filter { it.solved }.map { it.problem.key }
+                val solved = coach.accepted.keys
                 val coverage = if (problems.isEmpty()) null else 100 * problems.count { it.key in solved } / problems.size
                 val ratingChanges = codeforces.userRating(handle).getOrNull().orEmpty()
                 val ratingHistory = ratingChanges
