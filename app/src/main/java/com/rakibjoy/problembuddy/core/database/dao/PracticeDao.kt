@@ -11,6 +11,12 @@ interface PracticeDao {
 
     @Upsert suspend fun save(entry: PracticeEntity)
 
+    @Query("SELECT problemKey FROM practice")
+    suspend fun practiceKeys(): List<String>
+
+    @Query("UPDATE practice SET problemJson = :payload WHERE problemKey = :key")
+    suspend fun updateProblemMetadata(key: String, payload: String)
+
     @Query("DELETE FROM practice WHERE problemKey = :key")
     suspend fun forget(key: String)
 

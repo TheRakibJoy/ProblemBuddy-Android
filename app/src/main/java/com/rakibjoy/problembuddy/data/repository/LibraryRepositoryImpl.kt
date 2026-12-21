@@ -35,7 +35,8 @@ class LibraryRepositoryImpl @Inject constructor(
     override suspend fun syncMentor(handle: String, problems: List<Problem>) = db.withTransaction {
         require(problems.isNotEmpty())
         val old = dao.library().associateBy { it.toDomain().key }
-        val rows = problems.distinctBy { it.key }.map { p ->
+        val byKey = problems.associateBy { it.key }
+        val rows = byKey.values.map { p ->
             p.toEntity(Tier.forMaxRating(requireNotNull(p.rating))).copy(id = old[p.key]?.id ?: 0)
         }
         dao.removeHandle(handle)
@@ -43,7 +44,11 @@ class LibraryRepositoryImpl @Inject constructor(
         dao.unlink(handle)
         dao.updateProblems(rows.filter { it.id != 0L })
         db.problemDao().insertAll(rows.filter { it.id == 0L })
-        dao.link(problems.map { MentorLink(handle, it.key) })
+        dao.link(byKey.keys.map { MentorLink(handle, it) })
+        for (key in dao.practiceKeys()) {
+            val current = byKey[key] ?: continue
+            dao.updateProblemMetadata(key, json.encodeToString(ProblemPersisted.serializer(), current.toPersisted()))
+        }
         rebuildCounts()
     }
 

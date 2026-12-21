@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.rakibjoy.problembuddy.core.database.ProblemBuddyDatabase
+import com.rakibjoy.problembuddy.core.database.entity.CachedPayloadEntity
 import com.rakibjoy.problembuddy.core.network.CodeforcesApi
 import com.rakibjoy.problembuddy.core.network.dto.*
 import com.rakibjoy.problembuddy.data.repository.*
@@ -28,6 +29,7 @@ class PracticeRegressionTest {
     private var newest = 520
     private var offline = false
     private var verdict = "TESTING"
+    private var truncateFullResponse = false
     private val api = object : CodeforcesApi {
         override suspend fun userInfo(handles: String) = CfEnvelope("OK", listOf(UserInfoDto(handles, 1300, 1650)))
         override suspend fun problemset() = CfEnvelope("OK", ProblemSetDto(emptyList()))
@@ -40,7 +42,8 @@ class PracticeRegressionTest {
                 "second" -> listOf(7, 6, 5)
                 else -> (newest downTo 1).toList()
             }
-            return CfEnvelope("OK", ids.drop(from - 1).take(count).map { id ->
+            val limit = if (truncateFullResponse && count == 100_000) 1 else count
+            return CfEnvelope("OK", ids.drop(from - 1).take(limit).map { id ->
                 SubmissionDto(id.toLong(), ProblemDto(id, "A", "Example $id", 1300, listOf("dp")),
                     if (id == 520) verdict else "OK", id.toLong())
             })
@@ -72,6 +75,31 @@ class PracticeRegressionTest {
         val result = sync()
         assertTrue(result.stale)
         assertEquals(520, result.value.size)
+    }
+
+    @Test fun legacyPartialHistoryIsAnOfflineFallbackUntilFullRefresh() = runBlocking {
+        val payload = """[{"id":520,"verdict":"OK","problem":{"contestId":520,"problemIndex":"A"}}]"""
+        db.cachedPayloadDao().upsert(CachedPayloadEntity(cacheKey = "userStatus:student:1:100000",
+            payloadJson = payload, fetchedAt = 123L))
+        offline = true
+        assertEquals(520L, sync().value.single().id)
+        offline = false
+        verdict = "OK"
+        truncateFullResponse = true
+        assertTrue(sync().stale)
+        truncateFullResponse = false
+        assertEquals(520, sync().value.size)
+        offline = true
+        assertEquals(520, sync().value.size)
+    }
+
+    @Test fun incompleteMentorSyncDoesNotPrunePreviouslyImportedSolves() = runBlocking {
+        val ingest = IngestHandleUseCase(repo(), library)
+        assertEquals(IngestProgress.Phase.COMPLETED, ingest(listOf("first")).last().phase)
+        truncateFullResponse = true
+        assertEquals(IngestProgress.Phase.FAILED, ingest(listOf("first")).last().phase)
+        assertEquals(5, library.problems().size)
+        assertEquals(5, library.contributions().first()["first"])
     }
 
     @Test fun pendingVerdictOnAnOlderPageRefreshesWhenTheNewestIdIsUnchanged() = runBlocking {

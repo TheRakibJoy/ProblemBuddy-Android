@@ -146,9 +146,16 @@ class CodeforcesRepositoryImpl @Inject constructor(
                 if (memory != null && System.currentTimeMillis() - memory.fetchedAt < 30_000) {
                     return@withLock Result.success(memory)
                 }
-                val previous = memory ?: readSnapshot(key)
+                val disk = if (memory == null) readSnapshot(key) else null
+                val previous = memory ?: disk?.history
                 try {
-                    val merged = fetchChanges(handle, previous?.value.orEmpty())
+                    // Version 1 could persist only the newest submissions on a cold start.
+                    // Keep those rows as an offline fallback, never as a sync checkpoint.
+                    val merged = if (disk?.legacy == true) {
+                        fetchChanges(handle, emptyList()).also {
+                            if (it.size < disk.history.value.size) throw IOException("Incomplete history")
+                        }
+                    } else fetchChanges(handle, previous?.value.orEmpty())
                     val fresh = Fresh(merged, false, System.currentTimeMillis())
                     if (version != generation) throw CancellationException("Data reset")
                     saveSnapshot(key, fresh)
@@ -169,7 +176,14 @@ class CodeforcesRepositoryImpl @Inject constructor(
     private suspend fun fetchChanges(handle: String, old: List<Submission>): List<Submission> {
         suspend fun page(from: Int, count: Int) =
             api.userStatus(handle, from, count).resolveOk().map { it.toDomain() }
-        if (old.isEmpty()) return page(1, 100_000).distinctBy { it.id }
+        suspend fun fullHistory(): List<Submission> {
+            val rows = page(1, 100_000)
+            if (rows.isNotEmpty() && page(rows.size, 2).singleOrNull()?.id != rows.last().id) {
+                throw IOException("Could not verify complete submission history")
+            }
+            return rows.distinctBy { it.id }
+        }
+        if (old.isEmpty()) return fullHistory()
         val checkpoint = old.lastOrNull { it.verdict == null || it.verdict == "TESTING" } ?: old.first()
         val changes = mutableListOf<Submission>()
         repeat(6) { offset ->
@@ -184,7 +198,7 @@ class CodeforcesRepositoryImpl @Inject constructor(
                 return changes.distinctBy { it.id }
             }
         }
-        return page(1, 100_000).distinctBy { it.id }.also {
+        return fullHistory().also {
             if (it.size < old.size) throw IOException("Incomplete history")
         }
     }
@@ -203,7 +217,9 @@ class CodeforcesRepositoryImpl @Inject constructor(
         cachedPayloadDao.replaceSnapshot(key, pages + header)
     }
 
-    private suspend fun readSnapshot(key: String): Fresh<List<Submission>>? {
+    private data class DiskSnapshot(val history: Fresh<List<Submission>>, val legacy: Boolean)
+
+    private suspend fun readSnapshot(key: String): DiskSnapshot? {
         return try {
             val header = cachedPayloadDao.get(key) ?: return null
             val count = header.payloadJson.toIntOrNull()
@@ -215,7 +231,7 @@ class CodeforcesRepositoryImpl @Inject constructor(
                     json.decodeFromString(serializer, page.payloadJson)
                 }
             }
-            Fresh(values.map { it.toDomain() }, true, header.fetchedAt)
+            DiskSnapshot(Fresh(values.map { it.toDomain() }, true, header.fetchedAt), legacy = count == null)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) { null }
