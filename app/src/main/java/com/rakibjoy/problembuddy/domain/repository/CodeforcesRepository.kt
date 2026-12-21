@@ -12,6 +12,7 @@ interface CodeforcesRepository {
     suspend fun userInfo(handle: String): Result<UserInfo>
     suspend fun userRating(handle: String): Result<List<RatingChange>>
     suspend fun userStatus(handle: String, from: Int, count: Int): Result<List<Submission>>
+    suspend fun completeUserHistory(handle: String): Result<List<Submission>>
     suspend fun problemset(): Result<List<com.rakibjoy.problembuddy.domain.model.Problem>>
     suspend fun upcomingContests(): Result<List<UpcomingContest>>
 

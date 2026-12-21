@@ -108,6 +108,13 @@ class CodeforcesRepositoryImpl @Inject constructor(
             api.userStatus(handle, from, count).resolveOk().map { it.toDomain() }
         }
 
+    override suspend fun completeUserHistory(handle: String): Result<List<Submission>> =
+        fetch("userStatus:$handle:full") {
+            loadCompleteHistory { from, count ->
+                api.userStatus(handle, from, count).resolveOk().map { it.toDomain() }
+            }
+        }
+
     override suspend fun userInfoWithFallback(handle: String): Result<Fresh<UserInfo>> {
         val version = generation
         val key = "userInfo:$handle"
@@ -176,14 +183,7 @@ class CodeforcesRepositoryImpl @Inject constructor(
     private suspend fun fetchChanges(handle: String, old: List<Submission>): List<Submission> {
         suspend fun page(from: Int, count: Int) =
             api.userStatus(handle, from, count).resolveOk().map { it.toDomain() }
-        suspend fun fullHistory(): List<Submission> {
-            val rows = page(1, 100_000)
-            if (rows.isNotEmpty() && page(rows.size, 2).singleOrNull()?.id != rows.last().id) {
-                throw IOException("Could not verify complete submission history")
-            }
-            return rows.distinctBy { it.id }
-        }
-        if (old.isEmpty()) return fullHistory()
+        if (old.isEmpty()) return completeUserHistory(handle).getOrThrow()
         val checkpoint = old.lastOrNull { it.verdict == null || it.verdict == "TESTING" } ?: old.first()
         val changes = mutableListOf<Submission>()
         repeat(6) { offset ->
@@ -198,7 +198,7 @@ class CodeforcesRepositoryImpl @Inject constructor(
                 return changes.distinctBy { it.id }
             }
         }
-        return fullHistory().also {
+        return completeUserHistory(handle).getOrThrow().also {
             if (it.size < old.size) throw IOException("Incomplete history")
         }
     }
