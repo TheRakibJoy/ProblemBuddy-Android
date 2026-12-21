@@ -171,6 +171,7 @@ private fun ProblemRow(entry: PracticeEntry, state: RecommendState, send: (Recom
             verticalAlignment = Alignment.CenterVertically) { Text("Open"); Text("Skip") }
     }, enableDismissFromEndToStart = !entry.skipped) {
         Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.appExtras.surfaceElevated,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             border = BorderStroke(1.dp, MaterialTheme.appExtras.borderSubtle)) {
             Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

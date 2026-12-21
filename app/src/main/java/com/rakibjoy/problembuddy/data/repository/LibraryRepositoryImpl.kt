@@ -20,7 +20,8 @@ class LibraryRepositoryImpl @Inject constructor(
 ) : LibraryRepository {
     private val dao = db.practiceDao()
 
-    override fun changes() = dao.libraryChanges()
+    // A mentor can be removed without deleting any problems when all were shared.
+    override fun changes() = combine(dao.libraryChanges(), dao.contributions()) { count, _ -> count }
     override fun contributions() = dao.contributions().map { rows -> rows.associate { it.handle to it.total } }
 
     override suspend fun problems() = db.withTransaction {

@@ -9,8 +9,11 @@ import com.rakibjoy.problembuddy.core.network.dto.*
 import com.rakibjoy.problembuddy.data.repository.*
 import com.rakibjoy.problembuddy.domain.model.*
 import com.rakibjoy.problembuddy.domain.usecase.*
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import org.junit.*
 import org.junit.Assert.*
@@ -69,6 +72,33 @@ class PracticeRegressionTest {
         val result = sync()
         assertTrue(result.stale)
         assertEquals(520, result.value.size)
+    }
+
+    @Test fun pendingVerdictOnAnOlderPageRefreshesWhenTheNewestIdIsUnchanged() = runBlocking {
+        newest = 670
+        assertEquals("TESTING", sync().value.single { it.id == 520L }.verdict)
+        verdict = "OK"
+        val refreshed = sync()
+        assertEquals(670, refreshed.value.size)
+        assertEquals("OK", refreshed.value.single { it.id == 520L }.verdict)
+    }
+
+    @Test fun removingAFullyOverlappingMentorRefreshesAttribution() = runBlocking {
+        val ingest = IngestHandleUseCase(repo(), library)
+        ingest(listOf("first")).toList()
+        library.syncMentor("duplicate", library.problems())
+        val initial = CompletableDeferred<Unit>()
+        val updated = async {
+            library.changes().map { library.problems() }.first { rows ->
+                if (rows.all { "duplicate" in it.mentors }) initial.complete(Unit)
+                rows.all { it.mentors == listOf("first") }
+            }
+        }
+        withTimeout(5_000) {
+            initial.await()
+            library.remove("duplicate")
+            assertEquals(5, updated.await().size)
+        }
     }
 
     @Test fun libraryMaintainsAttributionAndAccurateCounts() = runBlocking {

@@ -28,6 +28,10 @@ class IngestWorker @AssistedInject constructor(
     private val trainingJobRepo: TrainingJobRepository,
 ) : CoroutineWorker(context, params) {
 
+    // On API 26–30 expedited work requests this before doWork starts.
+    override suspend fun getForegroundInfo(): ForegroundInfo =
+        createForegroundInfo("Syncing mentor")
+
     override suspend fun doWork(): Result {
         val raw = inputData.getString(KEY_HANDLES).orEmpty()
         val handles = raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }

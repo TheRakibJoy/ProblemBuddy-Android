@@ -164,17 +164,18 @@ class CodeforcesRepositoryImpl @Inject constructor(
         }
     }
 
-    // The first persisted submission is the checkpoint. Refresh the whole overlapping
-    // page, including any pending verdict, instead of trusting a separate preference.
+    // Keep paging through the oldest pending verdict even if we already saw
+    // the newest persisted ID. Contest system tests can span more than one page.
     private suspend fun fetchChanges(handle: String, old: List<Submission>): List<Submission> {
         suspend fun page(from: Int, count: Int) =
             api.userStatus(handle, from, count).resolveOk().map { it.toDomain() }
         if (old.isEmpty()) return page(1, 100_000).distinctBy { it.id }
+        val checkpoint = old.lastOrNull { it.verdict == null || it.verdict == "TESTING" } ?: old.first()
         val changes = mutableListOf<Submission>()
         repeat(6) { offset ->
             val batch = page(1 + offset * 100, 100)
             changes.addAll(batch)
-            if (batch.any { it.id == old.first().id }) {
+            if (batch.any { it.id == checkpoint.id }) {
                 return (changes + old).distinctBy { it.id }
             }
             if (batch.size < 100) {

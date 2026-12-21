@@ -103,7 +103,8 @@ fun HomeScreen(
                         }
                     }
                     item {
-                        Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.appExtras.surfaceElevated) {
+                        Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.appExtras.surfaceElevated,
+                            contentColor = MaterialTheme.colorScheme.onSurface) {
                             Column {
                                 data.plan.forEachIndexed { index, pick ->
                                     if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
