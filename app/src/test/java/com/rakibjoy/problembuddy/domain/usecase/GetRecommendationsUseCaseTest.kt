@@ -3,16 +3,12 @@ package com.rakibjoy.problembuddy.domain.usecase
 import com.rakibjoy.problembuddy.core.datastore.SettingsStore
 import com.rakibjoy.problembuddy.domain.model.Filters
 import com.rakibjoy.problembuddy.domain.model.Fresh
-import com.rakibjoy.problembuddy.domain.model.Interaction
+import com.rakibjoy.problembuddy.domain.model.PracticeEntry
 import com.rakibjoy.problembuddy.domain.model.Problem
 import com.rakibjoy.problembuddy.domain.model.Submission
-import com.rakibjoy.problembuddy.domain.model.TagCounter
-import com.rakibjoy.problembuddy.domain.model.Tier
 import com.rakibjoy.problembuddy.domain.model.UserInfo
 import com.rakibjoy.problembuddy.domain.repository.CodeforcesRepository
-import com.rakibjoy.problembuddy.domain.repository.CounterRepository
-import com.rakibjoy.problembuddy.domain.repository.InteractionRepository
-import com.rakibjoy.problembuddy.domain.repository.ProblemRepository
+import com.rakibjoy.problembuddy.domain.repository.LibraryRepository
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -27,15 +23,11 @@ import org.junit.jupiter.api.Test
 class GetRecommendationsUseCaseTest {
 
     private lateinit var codeforces: CodeforcesRepository
-    private lateinit var counterRepository: CounterRepository
-    private lateinit var problemRepository: ProblemRepository
-    private lateinit var interactionRepository: InteractionRepository
+    private lateinit var library: LibraryRepository
     private lateinit var settingsStore: SettingsStore
-    private lateinit var computeWeakTags: ComputeWeakTagsUseCase
     private lateinit var useCase: GetRecommendationsUseCase
 
     private val handle = "tester"
-    private val specialistTier = Tier.SPECIALIST
 
     // 8 specialist problems. Ratings in [1400, 1600). Some already solved; one with
     // "ds" tag to be excluded; one marked "hidden" via interaction.
@@ -51,28 +43,32 @@ class GetRecommendationsUseCaseTest {
         Problem(contestId = 104, problemIndex = "A", name = "", rating = 1420, tags = listOf("graphs", "math")),
     )
 
-    private val counters = listOf(
-        TagCounter(tagName = "dp", tier = specialistTier, count = 50),
-        TagCounter(tagName = "graphs", tier = specialistTier, count = 40),
-        TagCounter(tagName = "math", tier = specialistTier, count = 20),
-        TagCounter(tagName = "ds", tier = specialistTier, count = 15),
-    )
-
     @BeforeEach
     fun setUp() {
         codeforces = mockk()
-        counterRepository = mockk()
-        problemRepository = mockk()
-        interactionRepository = mockk()
-        settingsStore = mockk()
-        computeWeakTags = ComputeWeakTagsUseCase(counterRepository)
-        useCase = GetRecommendationsUseCase(
-            codeforces = codeforces,
-            computeWeakTags = computeWeakTags,
-            problemRepository = problemRepository,
-            interactionRepository = interactionRepository,
-            settingsStore = settingsStore,
-        )
+        library = mockk()
+        settingsStore = mockk(relaxUnitFun = true)
+        every { settingsStore.goal } returns flowOf(null)
+        every { settingsStore.dailyProblemDate } returns flowOf(null)
+        every { library.entries() } returns flowOf(emptyList())
+        useCase = GetRecommendationsUseCase(codeforces, library, settingsStore)
+    }
+
+    @Test
+    fun currentRatingAndExplicitRangesCanCrossPeakTier() = runTest {
+        every { settingsStore.cfHandle } returns flowOf(handle)
+        every { settingsStore.difficultyOffset } returns flowOf(0)
+        coEvery { codeforces.userInfoWithFallback(handle) } returns Result.success(
+            Fresh(UserInfo(handle, 1300, 1650, null, null), false, 0L))
+        coEvery { codeforces.userStatusWithFallback(handle, 1, 100_000) } returns Result.success(
+            Fresh(listOf(sub(1, "A", 1300, listOf("dp")), sub(2, "A", 1300, listOf("dp"))), false, 0L))
+        val pool = (1..8).map { Problem(it, "A", "Example $it", if (it == 8) 1700 else 1300, listOf("dp")) }
+        coEvery { library.problems() } returns pool
+        val result = useCase(Filters()).getOrThrow()
+        assertEquals(setOf(3, 4, 5, 6, 7), result.problems.map { it.contestId }.toSet())
+        assertEquals(listOf(pool.last()), useCase(Filters(minRating = 1600)).getOrThrow().problems)
+        every { settingsStore.difficultyOffset } returns flowOf(300)
+        assertEquals(listOf(pool.last()), useCase(Filters()).getOrThrow().problems)
     }
 
     private fun sub(contestId: Int, idx: String, rating: Int?, tags: List<String>, verdict: String = "OK"): Submission =
@@ -134,13 +130,8 @@ class GetRecommendationsUseCaseTest {
                 fetchedAt = 0L,
             ),
         )
-        coEvery { counterRepository.getByTier(specialistTier) } returns counters
-        every { problemRepository.observeByTier(specialistTier) } returns flowOf(problems)
-        coEvery { interactionRepository.getAll() } returns listOf(
-            Interaction(problemId = 7L, status = Interaction.Status.HIDDEN, createdAt = 0L),
-        )
-        // Entity id 7 maps to problems[6] = (103, "A").
-        coEvery { problemRepository.resolveKeys(setOf(7L)) } returns mapOf(7L to (103 to "A"))
+        coEvery { library.problems() } returns problems
+        every { library.entries() } returns flowOf(listOf(PracticeEntry(problems[6], skipped = true)))
 
         val result = useCase(
             Filters(count = 3, weakOnly = true, excludeTags = setOf("ds")),
@@ -148,7 +139,7 @@ class GetRecommendationsUseCaseTest {
 
         assertTrue(result.isSuccess, "expected success, got $result")
         val returned = result.getOrThrow().problems
-        assertTrue(returned.size <= 3, "size=${returned.size}")
+        assertEquals(3, returned.size)
         // Not solved
         val solvedKeys = setOf(102 to "A", 102 to "B")
         assertTrue(returned.none { (it.contestId to it.problemIndex) in solvedKeys })
