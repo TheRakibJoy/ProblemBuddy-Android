@@ -43,6 +43,8 @@ fun UpcomingContestCard(
     val shape = RoundedCornerShape(10.dp)
     val violet = extras.accentVioletSoft
 
+    // The Compose lint detector misses the assignment nested in the loop.
+    @Suppress("ProduceStateDoesNotAssignValue")
     val countdown by produceState(
         initialValue = formatCountdown(contest.startTimeSeconds - nowSeconds()),
         key1 = contest.startTimeSeconds,

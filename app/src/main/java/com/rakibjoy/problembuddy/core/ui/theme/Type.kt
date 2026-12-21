@@ -6,18 +6,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// Typography strategy
-// -------------------
-// The redesign calls for JetBrains Mono across the app. Rather than pull in
-// a Google Fonts dependency (which needs network at first paint), we use
-// the platform monospace family which on Android resolves to Droid Sans
-// Mono / Roboto Mono — visually close enough for the redesign's intent.
-// The scale is deliberately tight: the mockup leans on compact sizes
-// (9–18sp) and aggressive negative tracking on display/headline.
-//
-// Note on letter-spacing: Compose's `letterSpacing` is sp-based. Values
-// below correspond roughly to the CSS em-based tracking in the mockup:
-//   -0.06em at 26sp ≈ -1.56sp, -0.04em at 18sp ≈ -0.72sp, etc.
 private val MonoFamily: FontFamily = FontFamily.Monospace
 
 val AppTypography: Typography = Typography(
@@ -46,21 +34,21 @@ val AppTypography: Typography = Typography(
 
     // ---- Headline: section headers ----------------------------------------
     headlineLarge = TextStyle(
-        fontFamily = MonoFamily,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
         fontSize = 22.sp,
         lineHeight = 28.sp,
         letterSpacing = (-0.88).sp,
     ),
     headlineMedium = TextStyle(
-        fontFamily = MonoFamily,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
         fontSize = 20.sp,
         lineHeight = 26.sp,
         letterSpacing = (-0.8).sp,
     ),
     headlineSmall = TextStyle(
-        fontFamily = MonoFamily,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
         fontSize = 18.sp,
         lineHeight = 22.sp,
@@ -69,71 +57,71 @@ val AppTypography: Typography = Typography(
 
     // ---- Title: card titles, list row heads -------------------------------
     titleLarge = TextStyle(
-        fontFamily = MonoFamily,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
         lineHeight = 22.sp,
         letterSpacing = (-0.32).sp,
     ),
     titleMedium = TextStyle(
-        fontFamily = MonoFamily,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
         lineHeight = 20.sp,
         letterSpacing = 0.sp,
     ),
     titleSmall = TextStyle(
-        fontFamily = MonoFamily,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.24.sp, // 0.02em @ 12sp
+        fontSize = 14.sp,
+        lineHeight = 19.sp,
+        letterSpacing = 0.sp, // 0.02em @ 12sp
     ),
 
     // ---- Body: reading text. lineHeight ~1.5 per mockup -------------------
     bodyLarge = TextStyle(
-        fontFamily = MonoFamily,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 21.sp,
         letterSpacing = 0.sp,
     ),
     bodyMedium = TextStyle(
-        fontFamily = MonoFamily,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
-        fontSize = 13.sp,
+        fontSize = 14.sp,
         lineHeight = 20.sp, // ≈ 1.5
         letterSpacing = 0.sp,
     ),
     bodySmall = TextStyle(
-        fontFamily = MonoFamily,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
         letterSpacing = 0.sp,
     ),
 
     // ---- Label: buttons, chips, uppercase captions ------------------------
     labelLarge = TextStyle(
-        fontFamily = MonoFamily,
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 14.sp,
+        lineHeight = 19.sp,
+        letterSpacing = 0.sp, // 0.02em @ 12sp
+    ),
+    labelMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
         lineHeight = 16.sp,
-        letterSpacing = 0.24.sp, // 0.02em @ 12sp
-    ),
-    labelMedium = TextStyle(
-        fontFamily = MonoFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 10.sp,
-        lineHeight = 14.sp,
-        letterSpacing = 0.6.sp, // 0.06em @ 10sp (uppercase-friendly)
+        letterSpacing = 0.2.sp, // 0.06em @ 10sp (uppercase-friendly)
     ),
     labelSmall = TextStyle(
-        fontFamily = MonoFamily,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
-        fontSize = 9.sp,
-        lineHeight = 12.sp,
-        letterSpacing = 0.72.sp, // 0.08em @ 9sp
+        fontSize = 11.sp,
+        lineHeight = 15.sp,
+        letterSpacing = 0.1.sp, // 0.08em @ 9sp
     ),
 )
 

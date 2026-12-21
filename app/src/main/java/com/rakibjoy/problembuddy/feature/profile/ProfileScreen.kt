@@ -185,7 +185,7 @@ private fun ProfileContent(
     onNavigateToTrain: (() -> Unit)? = null,
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = remember { listOf("tier ladder", "weak tags", "activity", "compare") }
+    val tabs = remember { listOf("Rank", "Topics", "Activity", "Compare") }
 
     Column(modifier = Modifier.fillMaxSize()) {
         ProfileHero(
@@ -965,7 +965,7 @@ private fun WeakTagCard(stat: WeakTagStat, currentTier: Tier?) {
             modifier = Modifier.height(4.dp),
         )
         Text(
-            text = "${100 - pct}% gap",
+            text = "${stat.covered} of ${stat.available} solved · ${stat.unfinished} unfinished attempts",
             style = MaterialTheme.typography.labelSmall,
             color = extras.textTertiary,
         )

@@ -4,6 +4,8 @@ import com.rakibjoy.problembuddy.domain.model.Filters
 import com.rakibjoy.problembuddy.domain.model.Problem
 
 sealed interface RecommendIntent {
+    data class Save(val entry: com.rakibjoy.problembuddy.domain.model.PracticeEntry) : RecommendIntent
+    data object ToggleSpoilers : RecommendIntent
     data object Refresh : RecommendIntent
     data object OpenFilters : RecommendIntent
     data object CloseFilters : RecommendIntent

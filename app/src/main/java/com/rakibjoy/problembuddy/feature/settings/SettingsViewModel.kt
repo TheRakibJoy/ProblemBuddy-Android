@@ -4,11 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rakibjoy.problembuddy.core.datastore.SettingsStore
 import com.rakibjoy.problembuddy.core.work.DailyProblemScheduler
-import com.rakibjoy.problembuddy.domain.repository.CounterRepository
-import com.rakibjoy.problembuddy.domain.repository.HandleRepository
-import com.rakibjoy.problembuddy.domain.repository.InteractionRepository
-import com.rakibjoy.problembuddy.domain.repository.ProblemRepository
-import com.rakibjoy.problembuddy.domain.repository.TrainingJobRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -27,11 +22,11 @@ import javax.inject.Inject
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val settingsStore: SettingsStore,
-    private val problemRepository: ProblemRepository,
-    private val counterRepository: CounterRepository,
-    private val handleRepository: HandleRepository,
-    private val interactionRepository: InteractionRepository,
-    private val trainingJobRepository: TrainingJobRepository,
+    private val library: com.rakibjoy.problembuddy.domain.repository.LibraryRepository,
+    private val api: com.rakibjoy.problembuddy.domain.repository.CodeforcesRepository,
+    private val db: com.rakibjoy.problembuddy.core.database.ProblemBuddyDatabase,
+    private val ingest: com.rakibjoy.problembuddy.core.work.IngestScheduler,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     private val dailyProblemScheduler: DailyProblemScheduler,
 ) : ViewModel() {
 
@@ -130,31 +125,28 @@ class SettingsViewModel @Inject constructor(
             it.copy(resetCorpusBusy = true, showResetCorpusConfirm = false)
         }
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                problemRepository.clear()
-                counterRepository.clear()
-                handleRepository.clear()
-                trainingJobRepository.clearAll()
-            }
+            ingest.cancelAndAwait()
+            library.reset()
+            settingsStore.clearDailyProblem()
             _state.update { it.copy(resetCorpusBusy = false) }
-            _effects.send(SettingsEffect.ShowToast("Corpus cleared"))
+            _effects.send(SettingsEffect.ShowToast("Library cleared"))
         }
     }
 
     private fun confirmDeleteAll() {
         _state.update { it.copy(showDeleteAllConfirm = false) }
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                problemRepository.clear()
-                counterRepository.clear()
-                handleRepository.clear()
-                interactionRepository.clear()
-                trainingJobRepository.clearAll()
+            withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+                ingest.cancelAndAwait()
+                val work = androidx.work.WorkManager.getInstance(context)
+                work.cancelAllWorkByTag("revision").result.get()
+                work.cancelUniqueWork("dailyProblem").result.get()
+                settingsStore.clearAll()
+                api.clear()
+                db.clearAllTables()
+                androidx.core.app.NotificationManagerCompat.from(context).cancelAll()
             }
-            settingsStore.clearDailyProblem()
-            settingsStore.clearAll()
             _effects.send(SettingsEffect.NavigateToOnboarding)
-            _effects.send(SettingsEffect.ShowToast("All data deleted"))
         }
     }
 }

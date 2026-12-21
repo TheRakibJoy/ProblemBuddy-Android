@@ -7,9 +7,9 @@ import com.rakibjoy.problembuddy.domain.model.RatingChange
 import com.rakibjoy.problembuddy.domain.model.Submission
 import com.rakibjoy.problembuddy.domain.model.Tier
 import com.rakibjoy.problembuddy.domain.repository.CodeforcesRepository
-import com.rakibjoy.problembuddy.domain.repository.CounterRepository
-import com.rakibjoy.problembuddy.domain.repository.ProblemRepository
-import com.rakibjoy.problembuddy.domain.usecase.ComputeWeakTagsUseCase
+import com.rakibjoy.problembuddy.domain.model.key
+import com.rakibjoy.problembuddy.domain.repository.LibraryRepository
+import com.rakibjoy.problembuddy.domain.usecase.PracticeCoach
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -37,9 +37,8 @@ import kotlin.math.ceil
 class ProfileViewModel @Inject constructor(
     private val settingsStore: SettingsStore,
     private val codeforces: CodeforcesRepository,
-    private val computeWeakTags: ComputeWeakTagsUseCase,
-    private val counterRepository: CounterRepository,
-    private val problemRepository: ProblemRepository,
+    private val library: LibraryRepository,
+    updates: com.rakibjoy.problembuddy.data.PracticeUpdates,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ProfileState())
@@ -51,7 +50,7 @@ class ProfileViewModel @Inject constructor(
     private var compareFetchJob: Job? = null
 
     init {
-        onIntent(ProfileIntent.Refresh)
+        updates.changes.onEach { refresh() }.launchIn(viewModelScope)
         settingsStore.compareHandle
             .distinctUntilChanged()
             .onEach { rawHandle ->
@@ -76,7 +75,7 @@ class ProfileViewModel @Inject constructor(
             codeforces.userInfoWithFallback(handle)
                 .onSuccess { fresh ->
                     val info = fresh.value
-                    val tier = Tier.forMaxRating(info.maxRating ?: info.rating ?: 0)
+                    val tier = Tier.forMaxRating(info.rating ?: info.maxRating ?: 0)
                     _state.update {
                         if (it.compareHandle == handle) {
                             it.copy(
@@ -113,85 +112,30 @@ class ProfileViewModel @Inject constructor(
         }
     }
 
+    private var loadingJob: Job? = null
+
     private fun refresh() {
-        viewModelScope.launch {
-            val existingCompare = _state.value.compareHandle
-            val existingCompareRating = _state.value.compareRating
-            val existingCompareTier = _state.value.compareTier
-            val existingCompareError = _state.value.compareError
-            _state.value = ProfileState(
-                loading = true,
-                compareHandle = existingCompare,
-                compareRating = existingCompareRating,
-                compareTier = existingCompareTier,
-                compareError = existingCompareError,
-            )
+        loadingJob?.cancel()
+        loadingJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            _state.update { it.copy(loading = it.activity == null, error = null) }
             try {
-                val handle = settingsStore.cfHandle.first()
-                if (handle.isNullOrBlank()) {
-                    _state.value = ProfileState(
-                        loading = false,
-                        error = "No handle",
-                        compareHandle = existingCompare,
-                        compareRating = existingCompareRating,
-                        compareTier = existingCompareTier,
-                        compareError = existingCompareError,
-                    )
-                    return@launch
-                }
-
-                val userInfoResult = codeforces.userInfoWithFallback(handle)
-                val userInfoFresh = userInfoResult.getOrElse { e ->
-                    _state.value = ProfileState(
-                        loading = false,
-                        handle = handle,
-                        error = e.message ?: "Failed to load profile",
-                        compareHandle = existingCompare,
-                        compareRating = existingCompareRating,
-                        compareTier = existingCompareTier,
-                        compareError = existingCompareError,
-                    )
-                    return@launch
-                }
-                val userInfo = userInfoFresh.value
-
+                val handle = settingsStore.cfHandle.first() ?: return@launch
+                val profile = codeforces.userInfoWithFallback(handle).getOrThrow()
+                val userInfo = profile.value
                 val rating = userInfo.rating
                 val maxRating = userInfo.maxRating
-                val tier = Tier.forMaxRating(maxRating ?: rating ?: 0)
-
-                val submissionsFresh = codeforces.userStatusWithFallback(handle, 1, 100000).getOrNull()
-                val submissions = submissionsFresh?.value.orEmpty()
-                val stale = userInfoFresh.stale || (submissionsFresh?.stale ?: false)
-                val fetchedAt = maxOf(
-                    userInfoFresh.fetchedAt,
-                    submissionsFresh?.fetchedAt ?: userInfoFresh.fetchedAt,
-                )
-                val solvedTagCounts: Map<String, Int> = submissions.asSequence()
-                    .filter { it.verdict == "OK" }
-                    .filter { sub ->
-                        val r = sub.problem.rating ?: return@filter false
-                        Tier.forMaxRating(r) == tier
-                    }
-                    .flatMap { it.problem.tags.asSequence() }
-                    .groupingBy { it }
-                    .eachCount()
-
-                val weakTagNames = computeWeakTags(tier, solvedTagCounts)
-
-                val corpus: Map<String, Int> = counterRepository.getByTier(tier)
-                    .associate { it.tagName to it.count }
-
-                val weakTags = weakTagNames.map { tag ->
-                    val corpusCount = corpus[tag] ?: 0
-                    val solved = solvedTagCounts[tag] ?: 0
-                    val coverage = if (corpusCount > 0) {
-                        (solved.toFloat() / corpusCount.toFloat())
-                    } else {
-                        0f
-                    }
-                    WeakTagStat(tag = tag, coverage = coverage.coerceIn(0f, 1f))
-                }
-
+                val current = rating ?: maxRating ?: 800
+                val tier = Tier.forMaxRating(current)
+                val history = codeforces.userStatusWithFallback(handle, 1, 100_000).getOrThrow()
+                val submissions = history.value
+                val coach = PracticeCoach(current, submissions, System.currentTimeMillis() / 1000)
+                val problems = library.problems()
+                val target = (current + settingsStore.difficultyOffset.first()).coerceIn(800, 3500)
+                val pool = problems.filter { (it.rating ?: 0) in (target - 200)..(target + 300) }
+                val weakTags = coach.topics(pool.ifEmpty { problems }).filter { it.available > 0 }
+                    .take(10).map { WeakTagStat(it.tag, it.coverage, it.covered, it.available, it.unfinished) }
+                val solved = coach.accepted.keys + library.entries().first().filter { it.solved }.map { it.problem.key }
+                val coverage = if (problems.isEmpty()) null else 100 * problems.count { it.key in solved } / problems.size
                 val ratingChanges = codeforces.userRating(handle).getOrNull().orEmpty()
                 val ratingHistory = ratingChanges
                     .map { RatingPoint(timeSeconds = it.ratingUpdateTimeSeconds, rating = it.newRating) }
@@ -203,58 +147,17 @@ class ProfileViewModel @Inject constructor(
                     userTier = tier,
                 )
 
-                // Profile hero stats: total problems solved (unique key) + current-tier coverage.
-                val solvedKeys: Set<Pair<Int, String>> = submissions.asSequence()
-                    .filter { it.verdict == "OK" }
-                    .filter { it.problem.contestId != 0 && it.problem.problemIndex.isNotBlank() }
-                    .map { it.problem.contestId to it.problem.problemIndex }
-                    .toSet()
-                val problemsSolved = solvedKeys.size
-                val solvedInTier = submissions.asSequence()
-                    .filter { it.verdict == "OK" }
-                    .filter { it.problem.contestId != 0 && it.problem.problemIndex.isNotBlank() }
-                    .filter { sub ->
-                        val r = sub.problem.rating ?: return@filter false
-                        Tier.forMaxRating(r) == tier
-                    }
-                    .map { it.problem.contestId to it.problem.problemIndex }
-                    .toSet()
-                    .size
-                val corpusInTier = runCatching {
-                    problemRepository.countByTier(tier)
-                }.getOrDefault(0)
-                val coveragePct = if (corpusInTier > 0) {
-                    ((solvedInTier.toFloat() / corpusInTier.toFloat()) * 100f)
-                        .toInt()
-                        .coerceIn(0, 100)
-                } else {
-                    null
-                }
-
-                _state.value = ProfileState(
-                    loading = false,
-                    handle = userInfo.handle,
-                    rating = rating,
-                    maxRating = maxRating,
-                    currentTier = tier,
-                    weakTags = weakTags,
-                    avatarUrl = userInfo.titlePhotoUrl ?: userInfo.avatarUrl,
-                    error = null,
-                    stale = stale,
-                    fetchedAtMillis = fetchedAt,
-                    activity = activity,
-                    problemsSolved = problemsSolved,
-                    coveragePct = coveragePct,
-                    compareHandle = existingCompare,
-                    compareRating = existingCompareRating,
-                    compareTier = existingCompareTier,
-                    compareError = existingCompareError,
-                )
-            } catch (t: Throwable) {
-                _state.value = _state.value.copy(
-                    loading = false,
-                    error = t.message ?: "Unexpected error",
-                )
+                _state.update { it.copy(
+                    loading = false, handle = userInfo.handle, rating = rating, maxRating = maxRating,
+                    currentTier = tier, weakTags = weakTags, avatarUrl = userInfo.titlePhotoUrl ?: userInfo.avatarUrl,
+                    error = null, stale = profile.stale || history.stale,
+                    fetchedAtMillis = minOf(profile.fetchedAt, history.fetchedAt),
+                    activity = activity, problemsSolved = solved.size, coveragePct = coverage,
+                ) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(loading = false, error = e.message ?: "Unexpected error") }
             }
         }
     }

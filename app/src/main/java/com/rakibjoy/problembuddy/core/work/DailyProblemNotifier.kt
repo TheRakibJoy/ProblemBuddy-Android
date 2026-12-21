@@ -18,7 +18,10 @@ import javax.inject.Singleton
 class DailyProblemNotifier @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
-    fun showDailyProblem(problem: Problem) {
+    fun showDailyProblem(problem: Problem, revision: Boolean = false) {
+        if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(
+                android.Manifest.permission.POST_NOTIFICATIONS
+            ) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
         ensureChannel()
         val url = "https://codeforces.com/problemset/problem/${problem.contestId}/${problem.problemIndex}"
         val requestCode = problem.contestId * 1000 + problem.problemIndex.hashCode()
@@ -32,14 +35,16 @@ class DailyProblemNotifier @Inject constructor(
         val ratingText = problem.rating?.toString() ?: "\u2014"
         val notif = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("today's problem")
+            .setContentTitle(if (revision) "Time to revisit" else "Your next problem")
             .setContentText("$displayName \u00B7 $ratingText")
             .setContentIntent(pending)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
-        runCatching {
-            NotificationManagerCompat.from(context).notify(NOTIF_ID, notif)
+        try {
+            NotificationManagerCompat.from(context).notify(if (revision) requestCode else NOTIF_ID, notif)
+        } catch (_: SecurityException) {
+            // Permission changed after the check. In-app reminders remain available.
         }
     }
 
@@ -49,7 +54,7 @@ class DailyProblemNotifier @Inject constructor(
             if (manager.getNotificationChannel(CHANNEL_ID) == null) {
                 val channel = NotificationChannel(
                     CHANNEL_ID,
-                    "Daily problem",
+                    "Practice reminders",
                     NotificationManager.IMPORTANCE_DEFAULT,
                 ).apply {
                     description = "Daily Codeforces problem reminder"

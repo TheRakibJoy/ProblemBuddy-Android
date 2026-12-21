@@ -1,6 +1,9 @@
 package com.rakibjoy.problembuddy
 
 import android.os.Bundle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.luminance
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -42,6 +45,15 @@ import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @javax.inject.Inject lateinit var updates: com.rakibjoy.problembuddy.data.PracticeUpdates
+    private var returning = false
+
+    override fun onResume() {
+        super.onResume()
+        if (returning) lifecycleScope.launch { updates.refresh() }
+        returning = true
+    }
+
     private val viewModel: AppRootViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,7 +65,7 @@ class MainActivity : ComponentActivity() {
             ProblemBuddyTheme(themeMode = themeMode) {
                 // Keep status bar icons legible against both light and dark surfaces.
                 val view = LocalView.current
-                val lightStatus = !isSystemInDarkTheme()
+                val lightStatus = MaterialTheme.colorScheme.background.luminance() > .5f
                 if (!view.isInEditMode) {
                     SideEffect {
                         val controller = WindowCompat.getInsetsController(window, view)

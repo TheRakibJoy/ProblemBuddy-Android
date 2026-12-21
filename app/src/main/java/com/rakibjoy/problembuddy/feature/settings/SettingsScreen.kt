@@ -116,7 +116,10 @@ fun SettingsScreen(
     GradientSurface {
         Scaffold(
             containerColor = Color.Transparent,
-            topBar = { AppTopBar() },
+            topBar = {
+                val back = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current
+                AppTopBar { TextButton(onClick = { back?.onBackPressedDispatcher?.onBackPressed() }) { Text("Done") } }
+            },
         ) { padding ->
             Column(
                 modifier = Modifier
@@ -160,8 +163,8 @@ fun SettingsScreen(
                 // decorative
                 Icon(Icons.Default.RestartAlt, contentDescription = null)
             },
-            title = { Text("Reset corpus?") },
-            text = { Text("This removes all trained problems but keeps your handle.") },
+            title = { Text("Reset problem library?") },
+            text = { Text("Remove all mentors and imported problems? Your saved lists, notes and handle will stay.") },
             confirmButton = {
                 TextButton(onClick = { onIntent(SettingsIntent.ConfirmResetCorpus) }) {
                     Text("Reset")
@@ -188,7 +191,7 @@ fun SettingsScreen(
                 )
             },
             title = { Text("Delete everything?") },
-            text = { Text("This wipes your handle, corpus, and interactions. You'll go back to onboarding.") },
+            text = { Text("This wipes your handle, library, and interactions. You'll go back to onboarding.") },
             confirmButton = {
                 TextButton(onClick = { onIntent(SettingsIntent.ConfirmDeleteAll) }) {
                     Text("Delete", color = MaterialTheme.colorScheme.error)
@@ -389,8 +392,8 @@ private fun DataGroup(
     SettingsGroup(title = "DATA") {
         SettingsRow(
             icon = Icons.Default.RestartAlt,
-            title = "reset corpus",
-            subtitle = "clears trained problems and counters. keeps your handle and settings.",
+            title = "reset library",
+            subtitle = "Removes mentors and imported problems.",
             trailing = {
                 TextButton(
                     onClick = { onIntent(SettingsIntent.RequestResetCorpus) },
@@ -411,7 +414,7 @@ private fun DataGroup(
             icon = Icons.Default.DeleteForever,
             iconTint = MaterialTheme.colorScheme.error,
             title = "delete all data",
-            subtitle = "wipes handle, corpus, settings, and interactions. sends you back to onboarding.",
+            subtitle = "wipes handle, library, settings, and interactions. sends you back to onboarding.",
             trailing = {
                 Button(
                     onClick = { onIntent(SettingsIntent.RequestDeleteAll) },
@@ -610,7 +613,7 @@ private fun AboutGroup() {
             subtitle = "app build currently installed on your device.",
             trailing = {
                 Text(
-                    text = runCatching { BuildConfig.VERSION_NAME }.getOrDefault("1.0"),
+                    text = runCatching { BuildConfig.VERSION_NAME }.getOrDefault("2.0"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.appExtras.textTertiary,
                 )

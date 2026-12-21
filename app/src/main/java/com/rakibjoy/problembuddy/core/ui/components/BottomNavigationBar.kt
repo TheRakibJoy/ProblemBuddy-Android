@@ -17,6 +17,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.PeopleOutline
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,14 +47,14 @@ enum class NavDestination(
     /** `true` → render via Image without tinting (e.g. full-color app icon). */
     val untinted: Boolean = false,
 ) {
-    Home("home", icon = Icons.Outlined.Home),
-    Recommend("recommend", icon = Icons.Filled.Search),
-    Train("train", icon = Icons.Filled.Bolt),
-    Profile("profile", icon = Icons.Filled.Person),
+    Home("Home", icon = Icons.Outlined.Home),
+    Recommend("Practice", icon = Icons.Outlined.Code),
+    Train("Mentors", icon = Icons.Outlined.PeopleOutline),
+    Profile("Profile", icon = Icons.Filled.Person),
 }
 
 /**
- * Four-item bottom bar with 9sp lowercase labels. Violet soft highlight on
+ * Four-item bottom bar with 12sp labels. Violet soft highlight on
  * the selected item; tertiary text otherwise. Top hairline divider.
  * Pass `selected = null` to render the bar with no highlighted tab (used on
  * screens like Onboarding / Settings that are not part of the main tab set).
@@ -83,7 +85,7 @@ fun AppBottomBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp, bottom = 12.dp),
+                .padding(top = 6.dp, bottom = 6.dp),
         ) {
             NavDestination.entries.forEach { dest ->
                 val isSelected = dest == selected
@@ -103,23 +105,23 @@ fun AppBottomBar(
                             val alpha = if (enabled) 1f else 0.35f
                             androidx.compose.foundation.Image(
                                 painter = painterResource(dest.iconRes),
-                                contentDescription = dest.label,
+                                contentDescription = null,
                                 modifier = Modifier.size(24.dp).alpha(alpha),
                                 colorFilter = if (dest.untinted) null else ColorFilter.tint(tint),
                             )
                         }
                         dest.icon != null -> Icon(
                             imageVector = dest.icon,
-                            contentDescription = dest.label,
+                            contentDescription = null,
                             tint = tint,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(23.dp),
                         )
                     }
                     Spacer(Modifier.height(3.dp))
                     Text(
                         text = dest.label,
-                        fontSize = 9.sp,
-                        letterSpacing = 0.36.sp, // 0.04em @ 9sp
+                        fontSize = 12.sp,
+                        letterSpacing = 0.sp, // 0.04em @ 9sp
                         color = tint,
                         style = MaterialTheme.typography.labelSmall,
                     )
