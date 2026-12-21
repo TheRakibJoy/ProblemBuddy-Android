@@ -9,9 +9,6 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.rakibjoy.problembuddy.domain.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import kotlinx.serialization.builtins.MapSerializer
-import kotlinx.serialization.builtins.serializer
-import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -24,7 +21,6 @@ private object PreferenceKeys {
     val KEY_DIFFICULTY_OFFSET = intPreferencesKey("difficulty_offset")
     val KEY_COMPARE_HANDLE = stringPreferencesKey("compare_handle")
     val KEY_WEEKLY_GOAL = intPreferencesKey("weekly_goal")
-    val KEY_LAST_SUBMISSION_ID_BY_HANDLE = stringPreferencesKey("last_submission_id_by_handle")
     val KEY_DAILY_PROBLEM_DATE = stringPreferencesKey("daily_problem_date")
     val KEY_DAILY_PROBLEM_JSON = stringPreferencesKey("daily_problem_json")
     val KEY_DAILY_NOTIFICATION_ENABLED = booleanPreferencesKey("daily_notif_enabled")
@@ -32,8 +28,6 @@ private object PreferenceKeys {
     val KEY_DAILY_NOTIFICATION_MINUTE = intPreferencesKey("daily_notif_minute")
 }
 
-private val submissionMapSerializer = MapSerializer(String.serializer(), Long.serializer())
-private val submissionMapJson = Json { ignoreUnknownKeys = true }
 
 @Singleton
 class SettingsStore @Inject constructor(
@@ -79,39 +73,6 @@ class SettingsStore @Inject constructor(
 
     val weeklyGoal: Flow<Int> = dataStore.data.map { prefs ->
         prefs[PreferenceKeys.KEY_WEEKLY_GOAL] ?: 10
-    }
-
-    val lastSubmissionIdByHandle: Flow<Map<String, Long>> = dataStore.data.map { prefs ->
-        val raw = prefs[PreferenceKeys.KEY_LAST_SUBMISSION_ID_BY_HANDLE] ?: return@map emptyMap()
-        try {
-            submissionMapJson.decodeFromString(submissionMapSerializer, raw)
-        } catch (_: Exception) {
-            emptyMap()
-        }
-    }
-
-    suspend fun setLastSubmissionId(handle: String, id: Long) {
-        dataStore.edit { prefs ->
-            val raw = prefs[PreferenceKeys.KEY_LAST_SUBMISSION_ID_BY_HANDLE]
-            val current = if (raw.isNullOrEmpty()) {
-                emptyMap()
-            } else {
-                try {
-                    submissionMapJson.decodeFromString(submissionMapSerializer, raw)
-                } catch (_: Exception) {
-                    emptyMap()
-                }
-            }
-            val updated = current.toMutableMap().apply { put(handle, id) }
-            prefs[PreferenceKeys.KEY_LAST_SUBMISSION_ID_BY_HANDLE] =
-                submissionMapJson.encodeToString(submissionMapSerializer, updated)
-        }
-    }
-
-    suspend fun clearSubmissionCheckpoints() {
-        dataStore.edit { prefs ->
-            prefs.remove(PreferenceKeys.KEY_LAST_SUBMISSION_ID_BY_HANDLE)
-        }
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
@@ -168,6 +129,7 @@ class SettingsStore @Inject constructor(
 
     suspend fun setDailyProblem(date: String, json: String) {
         dataStore.edit { prefs ->
+            if (prefs[PreferenceKeys.KEY_CF_HANDLE] != date.substringBefore('/')) return@edit
             prefs[PreferenceKeys.KEY_DAILY_PROBLEM_DATE] = date
             prefs[PreferenceKeys.KEY_DAILY_PROBLEM_JSON] = json
         }

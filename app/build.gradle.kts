@@ -25,6 +25,7 @@ android {
         versionCode = 2
         versionName = "2.0"
         if (companionInstall) applicationIdSuffix = ".v2"
+        manifestPlaceholders["appLabel"] = if (companionInstall) "ProblemBuddy 2" else "@string/app_name"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

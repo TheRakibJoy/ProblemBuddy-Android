@@ -9,9 +9,6 @@ interface PracticeDao {
     @Query("SELECT * FROM practice ORDER BY updatedAt DESC")
     fun observeEntries(): Flow<List<PracticeEntity>>
 
-    @Query("SELECT * FROM practice WHERE problemKey = :key")
-    suspend fun entry(key: String): PracticeEntity?
-
     @Upsert suspend fun save(entry: PracticeEntity)
 
     @Query("DELETE FROM practice WHERE problemKey = :key")

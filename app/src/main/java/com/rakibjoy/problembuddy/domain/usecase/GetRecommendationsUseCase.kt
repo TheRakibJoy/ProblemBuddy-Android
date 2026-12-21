@@ -46,10 +46,12 @@ class GetRecommendationsUseCase @Inject constructor(
         val entries = library.entries().first()
         val solved = user.accepted.keys + entries.filter { it.solved }.map { it.problem.key }
         val skipped = entries.filter { it.skipped }.map { it.problem.key }.toSet()
-        val excluded = solved + skipped
-        val available = problems.filter { it.key !in excluded }
+        val pending = status.value.filter { it.verdict == null || it.verdict == "TESTING" }
+            .map { it.problem.key }.toSet()
+        val excluded = solved + skipped + pending
+        val available = problems.filter { it.key !in excluded && "*broken" !in it.tags }
         val topics = user.topics(problems.filter { (it.rating ?: 0) in (base - 200)..(base + 300) })
-        val weak = topics.filter { it.available > 0 }.take(10).associateBy { it.tag }
+        val weak = topics.filter { it.available > 0 && !it.tag.startsWith("*") }.take(10).associateBy { it.tag }
         val scores = topics.associate { it.tag to it.score }
         val day = LocalDate.now()
         val seed = "$handle/$day"
@@ -68,7 +70,9 @@ class GetRecommendationsUseCase @Inject constructor(
         val contests = status.value.asSequence().filter { it.participantType == "CONTESTANT" }
             .map { it.problem.contestId }.distinct().take(5).toList()
         val upsolve = user.upsolve(problems, excluded, contests)
-        val daily = rank(available.filter { (it.rating ?: 0) in (base - 100)..(base + 200) })
+        val dailyPool = available.filter { (it.rating ?: 0) in (base - 100)..(base + 200) }
+        val focus = dailyPool.filter { p -> p.tags.any { it in weak } }
+        val daily = rank(focus) + rank(dailyPool.filter { p -> p.tags.none { it in weak } })
         val stamp = "$seed/$base/${goal?.name}"
         val previous = if (settingsStore.dailyProblemDate.first() == stamp) {
             settingsStore.dailyProblemJson.first().orEmpty().split('|').mapNotNull {
@@ -86,7 +90,10 @@ class GetRecommendationsUseCase @Inject constructor(
             val delta = (p.rating ?: rating) - rating
             val tag = p.tags.mapNotNull { weak[it] }.maxByOrNull { it.score }
             val reason = when {
-                p.key in user.attempts && p.key !in solved -> "Retry after ${user.attempts.getValue(p.key).size} attempts"
+                p.key in user.attempts && p.key !in solved -> {
+                    val count = user.attempts.getValue(p.key).size
+                    if (count == 1) "Retry after one attempt" else "Retry after $count attempts"
+                }
                 p.contestId in contests -> "From a recent contest"
                 tag != null && tag.unfinished > 0 -> "${tag.tag} · ${tag.unfinished} unfinished"
                 tag != null -> "${tag.tag} · ${tag.covered} of ${tag.available} covered"
@@ -99,6 +106,6 @@ class GetRecommendationsUseCase @Inject constructor(
         val (week, streak, today) = user.activity()
         return RecommendationsResult(shown, profile.stale || status.stale, minOf(profile.fetchedAt, status.fetchedAt),
             matches.size, problems.size, rating, topics, upsolve, plan, solved,
-            problems.flatMap { it.tags }.distinct().sorted(), goal, reasons, week, streak, today, profile.value)
+            problems.flatMap { it.tags }.distinct().sorted(), goal, contests, excluded, reasons, week, streak, today, profile.value)
     }
 }

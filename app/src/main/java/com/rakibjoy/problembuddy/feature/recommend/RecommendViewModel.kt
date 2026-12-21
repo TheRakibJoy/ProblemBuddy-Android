@@ -18,6 +18,7 @@ import javax.inject.Inject
 class RecommendViewModel @Inject constructor(
     getRecommendations: GetRecommendationsUseCase,
     private val library: LibraryRepository,
+    private val codeforces: com.rakibjoy.problembuddy.domain.repository.CodeforcesRepository,
     private val reminders: RevisionScheduler,
     private val updates: PracticeUpdates,
     private val settings: SettingsStore,
@@ -44,6 +45,19 @@ class RecommendViewModel @Inject constructor(
                         _state.update { it.copy(loading = false, problems = r.problems, stale = r.stale,
                             upsolve = r.upsolve, fetchedAtMillis = r.fetchedAt, totalMatching = r.total,
                             reasons = r.reasons, tags = r.availableTags, hasCorpus = r.librarySize > 0, solvedKeys = r.solved) }
+                        // Fetch unattempted problems separately so a slow problemset never blocks picks.
+                        if (!r.stale && r.recentContests.isNotEmpty()) {
+                            val extra = codeforces.problemset().getOrNull().orEmpty().filter {
+                                it.contestId in r.recentContests && it.key !in r.excluded &&
+                                    (it.rating ?: 0) in (r.rating - 300)..(r.rating + 300) && "*broken" !in it.tags
+                            }
+                            _state.update { current ->
+                                val queue = (r.upsolve + extra).distinctBy { it.key }
+                                    .filter { current.entries[it.key]?.skipped != true }
+                                    .sortedBy { p -> r.recentContests.indexOf(p.contestId).takeIf { it >= 0 } ?: Int.MAX_VALUE }
+                                current.copy(upsolve = queue, reasons = extra.associate { it.key to "From a recent contest" } + r.reasons)
+                            }
+                        }
                     },
                     onFailure = { e -> _state.update { it.copy(loading = false, error = e.message ?: "Sync failed") } }
                 )

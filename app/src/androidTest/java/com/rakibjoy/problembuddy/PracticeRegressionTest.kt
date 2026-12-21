@@ -27,6 +27,7 @@ class PracticeRegressionTest {
     private var verdict = "TESTING"
     private val api = object : CodeforcesApi {
         override suspend fun userInfo(handles: String) = CfEnvelope("OK", listOf(UserInfoDto(handles, 1300, 1650)))
+        override suspend fun problemset() = CfEnvelope("OK", ProblemSetDto(emptyList()))
         override suspend fun contestList(gym: Boolean) = CfEnvelope("OK", emptyList<ContestDto>())
         override suspend fun userRating(handle: String) = CfEnvelope("OK", emptyList<RatingChangeDto>())
         override suspend fun userStatus(handle: String, from: Int, count: Int): CfEnvelope<List<SubmissionDto>> {
@@ -60,6 +61,14 @@ class PracticeRegressionTest {
         assertEquals(1L, cached.value.last().id)
         repo().clear()
         assertTrue(repo().userStatusWithFallback("student", 1, 100000).isFailure)
+    }
+
+    @Test fun truncatedApiResultDoesNotReplaceHistory() = runBlocking {
+        assertEquals(520, sync().value.size)
+        newest = 4
+        val result = sync()
+        assertTrue(result.stale)
+        assertEquals(520, result.value.size)
     }
 
     @Test fun libraryMaintainsAttributionAndAccurateCounts() = runBlocking {

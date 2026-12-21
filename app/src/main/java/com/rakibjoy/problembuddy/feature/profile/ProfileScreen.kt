@@ -909,7 +909,7 @@ private fun LadderCaption(maxRating: Int) {
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = "all tiers climbed · peak $maxRating",
+            text = "Peak rating · $maxRating",
             style = MaterialTheme.typography.labelSmall,
             color = extras.textTertiary,
         )

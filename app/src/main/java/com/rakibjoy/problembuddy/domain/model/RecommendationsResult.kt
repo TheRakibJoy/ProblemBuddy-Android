@@ -13,6 +13,8 @@ data class RecommendationsResult(
     val solved: Set<String>,
     val availableTags: List<String>,
     val goal: Tier?,
+    val recentContests: List<Int>,
+    val excluded: Set<String>,
     val reasons: Map<String, String>,
     val weekly: Int,
     val streak: Int,

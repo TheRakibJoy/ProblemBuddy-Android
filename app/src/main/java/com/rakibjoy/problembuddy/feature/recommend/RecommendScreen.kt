@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -65,7 +66,7 @@ fun RecommendScreen(
     var editor by remember { mutableStateOf<PracticeEntry?>(null) }
     val entries = state.entries.values
     val collections = entries.map { it.collection }.filter { it.isNotBlank() }.distinct().sorted()
-    val saved = entries.filter { it.saved && (list !in collections || it.collection == list) }
+    val saved = entries.filter { (it.saved || it.solved) && (list !in collections || it.collection == list) }
         .sortedBy { it.reviewAt ?: Long.MAX_VALUE }
     val rows = when (shelf) {
         Shelf.Picks -> state.problems
@@ -123,7 +124,7 @@ fun RecommendScreen(
                     }
                     rows.isEmpty() -> item {
                         when (shelf) {
-                            Shelf.Saved -> Text("Bookmark a problem or add a note to save it here.")
+                            Shelf.Saved -> Text("Bookmarks, notes and locally marked solves appear here.")
                             Shelf.Skipped -> Text("You haven’t skipped any problems.")
                             Shelf.Upsolve -> Text("All caught up. New attempts appear after your next sync.")
                             Shelf.Picks -> if (!state.hasCorpus) EmptyCorpusCard({ onNavigateToTrain?.invoke() })
@@ -179,7 +180,7 @@ private fun ProblemRow(entry: PracticeEntry, state: RecommendState, send: (Recom
                         Text(p.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     IconButton(onClick = { send(RecommendIntent.Save(entry.copy(bookmarked = !entry.bookmarked))) }) {
-                        Icon(if (entry.bookmarked) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
+                        Icon(if (entry.bookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                             if (entry.bookmarked) "Remove bookmark" else "Bookmark", tint = MaterialTheme.colorScheme.primary)
                     }
                 }
@@ -190,7 +191,8 @@ private fun ProblemRow(entry: PracticeEntry, state: RecommendState, send: (Recom
                         overflow = TextOverflow.Ellipsis, color = MaterialTheme.appExtras.textSecondary,
                         style = MaterialTheme.typography.bodySmall)
                 }
-                if (p.mentors.isNotEmpty()) Text("Solved by ${p.mentors.joinToString()}", style = MaterialTheme.typography.bodySmall)
+                if (p.mentors.isNotEmpty()) Text("Solved by ${p.mentors.joinToString()}",
+                    color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
                 if (entry.collection.isNotBlank()) Text("List · ${entry.collection}", color = MaterialTheme.colorScheme.primary)
                 if (entry.note.isNotBlank()) Text(entry.note, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 entry.reviewAt?.let { Text(reminderText(it), color = MaterialTheme.colorScheme.tertiary) }

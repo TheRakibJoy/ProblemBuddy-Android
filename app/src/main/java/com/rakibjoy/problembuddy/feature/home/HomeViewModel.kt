@@ -39,6 +39,7 @@ class HomeViewModel @Inject constructor(
                 val due = library.entries().first().filter { (it.reviewAt ?: Long.MAX_VALUE) <= System.currentTimeMillis() }
                 _state.update { it.copy(result = result.getOrNull() ?: it.result, busy = false, due = due,
                     error = result.exceptionOrNull()?.message) }
+                if (settings.cfHandle.first() != handle) return@collectLatest
                 val next = api.upcomingContests().getOrNull()?.filter {
                     it.startTimeSeconds > System.currentTimeMillis() / 1000
                 }?.minByOrNull { it.startTimeSeconds }

@@ -80,7 +80,7 @@ fun TrainScreen(state: TrainState, onIntent: (TrainIntent) -> Unit, onPractice: 
                 Surface(color = MaterialTheme.appExtras.accentVioletDim, shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Problem library", style = MaterialTheme.typography.headlineSmall)
-                        Text("${data.totalProblems} problems  ·  ${data.distinctTags} topics  ·  ${data.handleCount} mentors")
+                        Text("${data.totalProblems} problems  ·  ${data.distinctTags} topics  ·  ${data.handleCount} ${if (data.handleCount == 1) "mentor" else "mentors"}")
                         TextButton(onClick = onPractice) { Text("See my picks  →") }
                     }
                 }

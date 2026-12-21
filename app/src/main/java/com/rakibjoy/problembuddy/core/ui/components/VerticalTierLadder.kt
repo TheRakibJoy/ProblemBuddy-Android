@@ -72,8 +72,8 @@ private fun TierRow(
 
     val rowAlpha = when {
         isCurrent -> 1f
-        isPast -> 0.4f
-        else -> 0.7f
+        isPast -> 0.85f
+        else -> 1f
     }
 
     val rowShape = RoundedCornerShape(8.dp)
@@ -106,7 +106,7 @@ private fun TierRow(
 
         // Tier name (+ "← you" marker when current)
         val nameText = buildAnnotatedString {
-            withStyle(SpanStyle(color = tierColor)) { append(tier.label) }
+            withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) { append(tier.label) }
             if (isCurrent) {
                 withStyle(SpanStyle(color = extras.accentVioletSoft, fontSize = 8.sp)) {
                     append("  ← you")
@@ -115,7 +115,7 @@ private fun TierRow(
         }
         Text(
             text = nameText,
-            fontSize = 10.sp,
+            fontSize = 12.sp,
             letterSpacing = 0.4.sp,
             modifier = Modifier.width(130.dp),
         )
@@ -125,7 +125,7 @@ private fun TierRow(
         else "${tier.floor}–${tier.target - 1}"
         Text(
             text = rangeText,
-            fontSize = 9.sp,
+            fontSize = 11.sp,
             color = extras.textTertiary,
             modifier = Modifier.width(70.dp),
         )
@@ -172,7 +172,7 @@ private fun TierRow(
         }
         Text(
             text = trailing,
-            fontSize = 9.sp,
+            fontSize = 11.sp,
             color = if (isFuture) extras.textTertiary else tierColor,
             modifier = Modifier.width(32.dp),
         )

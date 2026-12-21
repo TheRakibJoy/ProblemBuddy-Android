@@ -331,7 +331,7 @@ private fun RecommendationsGroup(
         SettingsRow(
             icon = Icons.Outlined.Tune,
             title = "problems per load",
-            subtitle = "how many problems recommend shows at once.",
+            subtitle = "How many picks Practice shows at once.",
             trailing = {
                 Text(
                     text = "$recsPerLoad",

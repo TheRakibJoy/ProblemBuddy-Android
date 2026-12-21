@@ -21,7 +21,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -90,6 +89,10 @@ class CodeforcesRepositoryImpl @Inject constructor(
         fetch("userRating:$handle") {
             api.userRating(handle).resolveOk().map { it.toDomain() }
         }
+
+    override suspend fun problemset() = fetch("problemset", ttlMs = 6 * 60 * 60_000L) {
+        api.problemset().resolveOk().problems.map { it.toDomain() }
+    }
 
     override suspend fun upcomingContests(): Result<List<UpcomingContest>> =
         fetch("upcomingContests", ttlMs = 15 * 60 * 1000L) {
@@ -176,10 +179,13 @@ class CodeforcesRepositoryImpl @Inject constructor(
             }
             if (batch.size < 100) {
                 if (changes.isEmpty()) throw IOException("Incomplete submission response")
+                if (changes.size < old.size) throw IOException("Missing checkpoint in truncated history")
                 return changes.distinctBy { it.id }
             }
         }
-        return page(1, 100_000).distinctBy { it.id }
+        return page(1, 100_000).distinctBy { it.id }.also {
+            if (it.size < old.size) throw IOException("Incomplete history")
+        }
     }
 
     private val serializer = ListSerializer(SubmissionPersisted.serializer())

@@ -93,14 +93,16 @@ fun dailyPlan(
         known[key]?.let { role to Pick(role, it, key in solved) }
     }.toMap()
     val used = retained.values.map { it.problem.key }.toMutableSet()
-    val retry = retries.firstOrNull { it.key !in used }
+    val retry = retries.firstOrNull { it.key !in used && abs((it.rating ?: target) - target) <= 400 }
+        ?: retries.firstOrNull { it.key !in used }
     if ("Retry" !in retained && retry != null) used += retry.key
     for (role in roles) {
         retained[role]?.let { picks.add(it) } ?: run {
             val rest = ranked.filter { it.key !in used }
             val candidate = when (role) {
                 "Warm-up" -> rest.firstOrNull { (it.rating ?: target) <= target }
-                "Challenge" -> rest.firstOrNull { (it.rating ?: target) > target }
+                "Challenge" -> rest.firstOrNull { (it.rating ?: target) >= target + 100 }
+                    ?: rest.firstOrNull { (it.rating ?: target) > target }
                 "Retry" -> retry
                 else -> rest.firstOrNull { (it.rating ?: target) in target..target + 100 } ?: rest.firstOrNull()
             }
