@@ -16,6 +16,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 private object PreferenceKeys {
+    val GOAL = stringPreferencesKey("target_tier")
+    val HIDE_TAGS = booleanPreferencesKey("hide_tags")
     val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
     val KEY_CF_HANDLE = stringPreferencesKey("cf_handle")
     val KEY_RECS_PER_LOAD = intPreferencesKey("recs_per_load")
@@ -37,6 +39,19 @@ private val submissionMapJson = Json { ignoreUnknownKeys = true }
 class SettingsStore @Inject constructor(
     private val dataStore: DataStore<Preferences>,
 ) {
+    val goal = dataStore.data.map { prefs ->
+        com.rakibjoy.problembuddy.domain.model.Tier.entries.find { it.name == prefs[PreferenceKeys.GOAL] }
+    }
+    val hideTags = dataStore.data.map { it[PreferenceKeys.HIDE_TAGS] ?: false }
+
+    suspend fun setGoal(tier: com.rakibjoy.problembuddy.domain.model.Tier?) {
+        dataStore.edit { if (tier == null) it.remove(PreferenceKeys.GOAL) else it[PreferenceKeys.GOAL] = tier.name }
+    }
+
+    suspend fun setHideTags(value: Boolean) {
+        dataStore.edit { it[PreferenceKeys.HIDE_TAGS] = value }
+    }
+
     val themeMode: Flow<ThemeMode> = dataStore.data.map { prefs ->
         val raw = prefs[PreferenceKeys.KEY_THEME_MODE] ?: return@map ThemeMode.SYSTEM
         try {
